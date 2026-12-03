@@ -26,10 +26,30 @@ Shimomura): k-means e DBSCAN em Java, em versões sequenciais e paralelas
 
 - JDK 17 ou superior (os testes do relatório usaram Java 24)
 - Maven 3.8 ou superior
-- Python 3.10 ou superior: `pip install -r scripts/requirements.txt`
-- Bash para os scripts `.sh` (no Windows, Git Bash)
+- Python 3.10 ou superior
+- Bash **4 ou superior** para os scripts `.sh` (no Windows, Git Bash)
+
+No macOS, o Bash do sistema é o 3.2, que não executa os scripts. Instale uma versão
+atual com o [Homebrew](https://brew.sh) e confira antes de rodar:
+
+```bash
+brew install bash maven
+bash --version          # deve mostrar 4 ou superior
+```
 
 Todos os comandos abaixo partem da raiz do repositório.
+
+## Ambiente Python
+
+Crie um ambiente virtual e mantenha-o ativado ao rodar os scripts `.py`:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate        # Windows (Git Bash): source .venv/Scripts/activate
+pip install -r scripts/requirements.txt
+```
+
+No Windows, use `python` no lugar de `python3`.
 
 ## Compilar
 
@@ -88,13 +108,13 @@ mvn clean package
 python scripts/generate_datasets.py
 
 rm -f results/scalability_results.csv
-for i in 1 2 3 4 5; do ./scripts/run_scalability_tests.sh; done
+for i in 1 2 3 4 5; do bash scripts/run_scalability_tests.sh; done
 
 python scripts/aggregate_results.py \
        --csv results/scalability_results.csv --out results/scalability_agregado.csv
 ```
 
-O número de threads pode ser alterado com `THREADS=8 ./scripts/run_scalability_tests.sh`.
+O número de threads pode ser alterado com `THREADS=8 bash scripts/run_scalability_tests.sh`.
 
 ### 2. Tempo por número de threads
 
@@ -102,7 +122,7 @@ O número de threads pode ser alterado com `THREADS=8 ./scripts/run_scalability_
 
 ```bash
 rm -f results/speedup_results.csv
-for i in 1 2 3 4 5; do ./scripts/run_speedup_tests.sh; done
+for i in 1 2 3 4 5; do bash scripts/run_speedup_tests.sh; done
 
 python scripts/aggregate_results.py \
        --csv results/speedup_results.csv --out results/speedup_agregado.csv
@@ -138,7 +158,7 @@ resultados versionados.
 **Qualidade (ARI e NMI) nos dois datasets**
 
 ```bash
-./scripts/run_quality_tests.sh
+bash scripts/run_quality_tests.sh
 python scripts/evaluate_clustering_quality.py
 ```
 
@@ -147,9 +167,9 @@ python scripts/evaluate_clustering_quality.py
 ```bash
 python scripts/generate_dim_datasets.py
 python scripts/calibrate_eps_by_dimension.py
-./scripts/run_dim_tests.sh
+bash scripts/run_dim_tests.sh
 python scripts/evaluate_dim_quality.py
-./scripts/run_dim_kmeans_seeds.sh              # k-means com 5 sementes
+bash scripts/run_dim_kmeans_seeds.sh              # k-means com 5 sementes
 python scripts/evaluate_kmeans_seed_variance.py
 ```
 
@@ -159,7 +179,7 @@ python scripts/evaluate_kmeans_seed_variance.py
 python scripts/generate_speedup_dim_datasets.py
 python scripts/calibrate_eps_speedup.py
 rm -f results/experimento_05/speedup_dim_results.csv
-./scripts/run_speedup_dim_tests.sh
+bash scripts/run_speedup_dim_tests.sh
 python scripts/aggregate_results.py \
        --csv results/experimento_05/speedup_dim_results.csv \
        --out results/experimento_05/speedup_dim_agregado.csv

@@ -7,6 +7,7 @@ reproduzíveis a partir do script.
 ## Como gerar
 
 ```bash
+# com o ambiente virtual ativado (ver README.md da raiz)
 pip install -r scripts/requirements.txt
 python scripts/generate_datasets.py
 ```

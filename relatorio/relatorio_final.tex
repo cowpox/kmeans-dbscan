@@ -474,13 +474,13 @@ representam razões iguais entre os tempos.
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.82\textwidth]{fig/dataset1_escalabilidade_classicos_log.png}
-    \caption{Tempo de execução conforme o tamanho, versões clássicas, no dataset1.}
+    \caption{Tempo de execução conforme o tamanho, versões clássicas, no dataset1. Pontos: mediana de 5 execuções; barras: mínimo e máximo.}
     \label{fig:classicos-d1}
 \end{figure}
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.82\textwidth]{fig/dataset2_escalabilidade_classicos_log.png}
-    \caption{Tempo de execução conforme o tamanho, versões clássicas, no dataset2.}
+    \caption{Tempo de execução conforme o tamanho, versões clássicas, no dataset2. Pontos: mediana de 5 execuções; barras: mínimo e máximo.}
     \label{fig:classicos-d2}
 \end{figure}
 
@@ -512,13 +512,13 @@ representam razões iguais entre os tempos.
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.82\textwidth]{fig/dataset1_escalabilidade_paralelos_log.png}
-    \caption{Tempo de execução conforme o tamanho, versões paralelas-S com 4 \textit{threads}, no dataset1.}
+    \caption{Tempo de execução conforme o tamanho, versões paralelas-S com 4 \textit{threads}, no dataset1. Pontos: mediana de 5 execuções; barras: mínimo e máximo.}
     \label{fig:paralelos-d1}
 \end{figure}
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.82\textwidth]{fig/dataset2_escalabilidade_paralelos_log.png}
-    \caption{Tempo de execução conforme o tamanho, versões paralelas-S com 4 \textit{threads}, no dataset2.}
+    \caption{Tempo de execução conforme o tamanho, versões paralelas-S com 4 \textit{threads}, no dataset2. Pontos: mediana de 5 execuções; barras: mínimo e máximo.}
     \label{fig:paralelos-d2}
 \end{figure}
 
@@ -628,7 +628,8 @@ $E = S/p$~\cite[seç.~5.2]{grama2003introduction}. A Figura~\ref{fig:speedup} mo
 Não medimos o consumo de memória, a outra avaliação opcional citada no enunciado.
 
 \topico{Efeito do número de dimensões no tempo}
-Repetimos a medida por número de \textit{threads} com 2 e com 50 dimensões. O $k$-means usou 150
+Repetimos a medida por número de \textit{threads} com 2 e com 50 dimensões, com 5 execuções por
+configuração e a mediana como valor. O $k$-means usou 150
 mil pontos. O DBSCAN usou 25 mil, com $\varepsilon$ recalibrado, porque uma única execução
 sequencial com 50 dimensões e 150 mil pontos levou 22 minutos. Como os tamanhos diferem, comparamos
 cada algoritmo apenas consigo mesmo. Com 16 \textit{threads}:
@@ -656,7 +657,8 @@ corrigida, descrita na Seção~\ref{sec:kmeans}, aloca os acumuladores dentro de
 todos os números das seções anteriores já são dela.
 
 Para medir o efeito, repetimos as medidas do $k$-means com a versão corrigida, com a mesma
-metodologia, e as comparamos com as da primeira versão. O DBSCAN não mudou e não foi medido de
+metodologia (5 execuções por configuração e a mediana como valor), e as comparamos com as da
+primeira versão. O DBSCAN não mudou e não foi medido de
 novo. Como as duas séries foram medidas em dias diferentes, usamos o \texttt{kmeans-classico}, que
 não tem acumuladores por faixa, como controle:
 \begin{enumerate}
@@ -683,6 +685,8 @@ agrupamentos idênticos e fica próximo de 0 para uma atribuição ao acaso.
     \item \textbf{Conjuntos oficiais (150 mil pontos):} o ARI do $k$-means e o do DBSCAN foram,
     respectivamente, 0,69 e 0,67 no dataset1 e 0,62 e 0,78 no dataset2. As três versões de cada
     algoritmo coincidem até a quarta casa decimal. O DBSCAN se saiu melhor nos grupos alongados.
+    Cada versão foi executada uma vez: com a semente fixa do $k$-means, o resultado não muda entre
+    execuções.
     \item \textbf{Dimensões (30 mil pontos):} com todas as dimensões informativas, a qualidade
     não piorou até 1000 dimensões: a partir de 4, o DBSCAN ficou acima de 0,96, e o $k$-means,
     repetido com 5 sementes, entre 0,83 e 1,00, conforme a semente. Dimensões de ruído foram muito

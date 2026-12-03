@@ -13,7 +13,7 @@ python scripts/generate_datasets.py
 
 Isso cria:
 
-- `dataset1_full.csv` — blobs gaussianos bem separados (8 clusters, mesmo desvio padrão)
+- `dataset1_full.csv` — blobs gaussianos isotrópicos (8 clusters, mesmo desvio padrão; alguns se sobrepõem)
 - `dataset2_full.csv` — blobs anisotrópicos com densidades diferentes (5 clusters)
 
 Ambos no tamanho máximo (150.000 pontos). Os testes de escalabilidade usam os

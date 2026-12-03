@@ -67,7 +67,8 @@ public final class KMeansClusteringS implements ClusteringAlgorithm {
         int seed = params.getInt("seed", 123);
         double tolerance = params.getDouble("tol", 1e-4);
 
-        double[][] centroids = KMeansClustering.initCentroids(dataset, k, new Random(seed));
+        double[][] centroids = KMeansClustering.initCentroids(
+                dataset, k, new Random(seed), executor, numThreads);
         int dimensions = centroids[0].length;
         int[] labels = new int[n];
 
@@ -139,7 +140,7 @@ public final class KMeansClusteringS implements ClusteringAlgorithm {
             }
             centroids = newCentroids;
 
-            if (tolerance > 0 && maxShift <= tolerance * tolerance) {
+            if (tolerance >= 0 && maxShift <= tolerance * tolerance) {
                 break;
             }
         }

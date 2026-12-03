@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
  *
  * Modo padrão (JVM aquecida): para cada dataset e número de threads, faz execuções de
  * aquecimento, depois alterna os algoritmos e imprime mediana, mínimo e máximo. "init" é
- * o tempo com maxIter=0 (só k-means++); "total" usa iterações fixas com tol=0
+ * o tempo com maxIter=0 (só k-means++); "total" usa iterações fixas com tol=-1
  * (50 com d=2, 10 com d=50).
  *
  * Um caso só: "d k threads".
@@ -61,7 +61,7 @@ public final class KMeansBenchmark {
             for (int i = 0; i < algorithms.length; i++) {
                 int a = Math.floorMod(r + i, algorithms.length); // a ordem muda a cada repetição
                 for (int p = 0; p < phases.length; p++) {
-                    double ms = time(algorithms[a], data, "k=" + k + ";tol=0;" + phases[p], executor, threads);
+                    double ms = time(algorithms[a], data, "k=" + k + ";tol=-1;" + phases[p], executor, threads);
                     if (r >= 0) {
                         times[a][p][r] = ms;
                     }

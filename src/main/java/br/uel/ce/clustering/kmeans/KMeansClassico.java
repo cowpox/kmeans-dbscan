@@ -27,6 +27,7 @@ import java.util.concurrent.ExecutorService;
  *      seu cluster. Cluster vazio mantém o centróide anterior.
  *   4. Convergência: repetem-se os passos 2 e 3 até que o maior deslocamento de um
  *      centróide seja <= tol (comparado em distância ao quadrado) ou até atingir maxIter.
+ *      Com tol = 0, para quando nenhum centróide se move; tol negativo desliga o critério.
  *   Cada iteração nunca aumenta a soma das distâncias quadráticas intra-cluster (SSE),
  *   então o método converge, porém para um mínimo local que depende da inicialização.
  *
@@ -79,7 +80,7 @@ public final class KMeansClassico implements ClusteringAlgorithm {
                 maiorDeslocamento = Math.max(maiorDeslocamento, distanciaAoQuadrado(centroides[c], novosCentroides[c]));
             }
             centroides = novosCentroides;
-            if (tolerancia > 0 && maiorDeslocamento <= tolerancia * tolerancia) {
+            if (tolerancia >= 0 && maiorDeslocamento <= tolerancia * tolerancia) {
                 break; // convergiu
             }
         }

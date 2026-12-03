@@ -22,11 +22,12 @@ import java.util.concurrent.Future;
  * Responsáveis: Herik e Julia.
  *
  * Estratégia (algoritmo de Lloyd, com a etapa de atribuição paralelizada):
- *   1. Inicialização (k-means++): feita sequencialmente, pois é barata perto do laço
- *      principal. O primeiro centróide é um ponto sorteado uniformemente; cada seguinte é
- *      sorteado com probabilidade proporcional ao quadrado da distância ao centróide mais
- *      próximo já escolhido. Com a mesma seed, os centróides iniciais são os mesmos do
- *      KMeansClassico.
+ *   1. Inicialização (k-means++): o primeiro centróide é um ponto sorteado uniformemente;
+ *      cada seguinte é sorteado com probabilidade proporcional ao quadrado da distância ao
+ *      centróide mais próximo já escolhido. O cálculo das distâncias é paralelo, por
+ *      faixas; a soma total e o sorteio são sequenciais, na ordem dos pontos. Assim, com a
+ *      mesma seed, os centróides iniciais são os mesmos do KMeansClassico para qualquer
+ *      numThreads.
  *   2. Divisão dos dados: os pontos são divididos em numThreads faixas seguidas, uma
  *      tarefa por faixa, e as faixas não se sobrepõem.
  *   3. Atribuição (paralela): em cada iteração, cada tarefa do ExecutorService rotula os
@@ -42,12 +43,14 @@ import java.util.concurrent.Future;
  *   5. Atualização: cada centróide vira a média (soma / contagem) do seu cluster. Cluster
  *      vazio mantém o centróide anterior.
  *   6. Convergência: repete 3 a 5 até o maior deslocamento de um centróide ser <= tol
- *      (comparado em distância ao quadrado) ou até atingir maxIter.
- *   Só a atribuição é paralela, pois concentra o custo O(n . k . d); a redução e a
- *   atualização custam O(P . k . d) e ficam como trecho sequencial por iteração.
+ *      (comparado em distância ao quadrado) ou até atingir maxIter. Com tol = 0, para
+ *      quando nenhum centróide se move; tol negativo desliga o critério.
+ *   No laço, só a atribuição é paralela, pois concentra o custo O(n . k . d); a redução e
+ *   a atualização custam O(P . k . d) e ficam como trecho sequencial por iteração.
  *
 
  * Complexidade temporal por iteração: O(n . k . d / P + P . k . d), com P = numThreads
+ * Complexidade da inicialização: O(n . k . d / P + n . k)
  *
  * Parâmetros: idem do KMeansClassico, k, maxIter, seed e tol.
  * 
@@ -79,7 +82,7 @@ public final class KMeansClustering implements ClusteringAlgorithm {
         int seed = params.getInt("seed", 123);
         double tolerance = params.getDouble("tol", 1e-4);
 
-        double[][] centroids = initCentroids(dataset, k, new Random(seed));
+        double[][] centroids = initCentroids(dataset, k, new Random(seed), executor, numThreads);
         int dimensions = centroids[0].length;
 
         // labels = idx do cluster do ponto i
@@ -141,7 +144,7 @@ public final class KMeansClustering implements ClusteringAlgorithm {
                 centroids = newCentroids;
 
                 // Convergiu
-                if (tolerance > 0 && maxShift <= tolerance * tolerance){
+                if (tolerance >= 0 && maxShift <= tolerance * tolerance){
                     break;
                 }
             }
@@ -155,20 +158,34 @@ public final class KMeansClustering implements ClusteringAlgorithm {
         * a chance de ele ser o próximo.
         */
         
-        static double[][] initCentroids(List<DataPoint> dataset, int k, Random random){
+        static double[][] initCentroids(List<DataPoint> dataset, int k, Random random,
+                                        ExecutorService executor, int numThreads)
+                                        throws InterruptedException, ExecutionException {
             int n = dataset.size();
             double[][] centroids = new double[k][];
             centroids[0] = dataset.get(random.nextInt(n)).getFeatures().clone();
             
             double[] minDistance = new double[n];
             Arrays.fill(minDistance, Double.MAX_VALUE);
+            int chunkSize = (n + numThreads - 1) / numThreads;
 
             for (int c = 1; c < k; c++){
                 // apenas o último centróide pode diminuir alguma distância
+                double[] last = centroids[c - 1];
+                List<Future<?>> tasks = new ArrayList<>();
+                for (int start = 0; start < n; start += chunkSize){
+                    int from = start;
+                    int to = Math.min(n, from + chunkSize);
+                    tasks.add(executor.submit(
+                            () -> updateMinDistance(dataset, last, minDistance, from, to)));
+                }
+                for (Future<?> task : tasks){
+                    task.get();
+                }
+
+                // soma sequencial, na ordem dos pontos, para o sorteio não depender de numThreads
                 double total = 0;
                 for (int i = 0; i < n; i++){
-                    double distance = squaredDistance(dataset.get(i).getFeatures(), centroids[c - 1]);
-                    minDistance[i] = Math.min(minDistance[i], distance);
                     total += minDistance[i];
                 }
 
@@ -188,6 +205,15 @@ public final class KMeansClustering implements ClusteringAlgorithm {
                 centroids[c] = dataset.get(chosen).getFeatures().clone();
             }
             return centroids;
+        }
+
+        // Atualiza a distância de cada ponto de [from, to) ao centróide mais próximo
+        private static void updateMinDistance(List<DataPoint> dataset, double[] centroid,
+                                        double[] minDistance, int from, int to){
+            for (int i = from; i < to; i++){
+                double distance = squaredDistance(dataset.get(i).getFeatures(), centroid);
+                minDistance[i] = Math.min(minDistance[i], distance);
+            }
         }
 
         // somas e contagens por cluster de uma faixa de pontos

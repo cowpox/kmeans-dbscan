@@ -136,13 +136,13 @@ troque os caminhos pelos CSVs agregados gerados acima.
 ```bash
 ESC=results/experimento_01-v2/scalability_agregado.csv
 
-python scripts/plot_results.py --csv $ESC --out-dir relatorio/fig --log --compacto \
+python scripts/plot_results.py --csv $ESC --out-dir relatorio/fig --log \
        --algoritmos kmeans-classico,dbscan-classico --sufixo _classicos_log \
-       --titulo "Versões clássicas — {dataset}"
+       --titulo "Análise de Escalabilidade — {dataset} (versões clássicas)"
 
-python scripts/plot_results.py --csv $ESC --out-dir relatorio/fig --log --compacto \
+python scripts/plot_results.py --csv $ESC --out-dir relatorio/fig --log \
        --algoritmos kmeans-paralelo-s,dbscan-paralelo-s --sufixo _paralelos_log \
-       --titulo "Paralelas-S (4 threads) — {dataset}"
+       --titulo "Análise de Escalabilidade — {dataset} (paralelas-S, 4 threads)"
 
 python scripts/plot_speedup.py --csv results/experimento_01-v2/speedup_agregado.csv \
        --out-dir relatorio/fig --compacto

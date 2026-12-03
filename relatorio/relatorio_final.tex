@@ -450,22 +450,21 @@ duas dimensões informativas e as demais preenchidas com ruído uniforme, até 5
 \section{Análise de Escalabilidade}\label{sec:analise}
 Comparamos o $k$-means com o DBSCAN em dois pares, as versões clássicas e as versões paralelas-S,
 nos dois conjuntos e nos 8 tamanhos. Cada ponto dos gráficos é a mediana de 5 execuções, e as barras
-vão do mínimo ao máximo. O eixo do tempo está em escala logarítmica, porque os tempos dos dois
+vão do mínimo ao máximo. O eixo do tempo, em milissegundos, está em escala logarítmica, porque os tempos dos dois
 algoritmos diferem em quase três ordens de grandeza. Nessa escala, distâncias verticais iguais
 representam razões iguais entre os tempos.
 
 \subsection{Versões Clássicas}\label{sec:classicas}
 
-\begin{figure}[!htbp]
+\begin{figure}[H]
     \centering
-    \includegraphics[width=0.88\textwidth]{fig/dataset1_escalabilidade_classicos_log.png}
+    \includegraphics[width=0.82\textwidth]{fig/dataset1_escalabilidade_classicos_log.png}
     \caption{Tempo de execução conforme o tamanho, versões clássicas, no dataset1.}
     \label{fig:classicos-d1}
 \end{figure}
-
-\begin{figure}[!htbp]
+\begin{figure}[H]
     \centering
-    \includegraphics[width=0.88\textwidth]{fig/dataset2_escalabilidade_classicos_log.png}
+    \includegraphics[width=0.82\textwidth]{fig/dataset2_escalabilidade_classicos_log.png}
     \caption{Tempo de execução conforme o tamanho, versões clássicas, no dataset2.}
     \label{fig:classicos-d2}
 \end{figure}
@@ -495,16 +494,15 @@ representam razões iguais entre os tempos.
 \FloatBarrier
 \subsection{Versões Paralelas}\label{sec:paralelas}
 
-\begin{figure}[!htbp]
+\begin{figure}[H]
     \centering
-    \includegraphics[width=0.88\textwidth]{fig/dataset1_escalabilidade_paralelos_log.png}
+    \includegraphics[width=0.82\textwidth]{fig/dataset1_escalabilidade_paralelos_log.png}
     \caption{Tempo de execução conforme o tamanho, versões paralelas-S com 4 \textit{threads}, no dataset1.}
     \label{fig:paralelos-d1}
 \end{figure}
-
-\begin{figure}[!htbp]
+\begin{figure}[H]
     \centering
-    \includegraphics[width=0.88\textwidth]{fig/dataset2_escalabilidade_paralelos_log.png}
+    \includegraphics[width=0.82\textwidth]{fig/dataset2_escalabilidade_paralelos_log.png}
     \caption{Tempo de execução conforme o tamanho, versões paralelas-S com 4 \textit{threads}, no dataset2.}
     \label{fig:paralelos-d2}
 \end{figure}
@@ -569,35 +567,20 @@ formam uma série separada da dos gráficos por tamanho, e por isso os tempos de
 configuração diferem um pouco entre as duas. Com $n$ fixo e o número de
 \textit{threads} variável, é uma medida de escalabilidade forte~\cite[seç.~2.6.3]{pacheco2011introduction}.
 Além do \textit{speedup} $S$, definido na Seção~\ref{sec:paralelas}, usamos a eficiência
-$E = S/p$~\cite[seç.~5.2]{grama2003introduction}. As
-Figuras~\ref{fig:speedup-kmeans-d1} a~\ref{fig:speedup-dbscan-d2} mostram o \textit{speedup} das versões paralelas.
+$E = S/p$~\cite[seç.~5.2]{grama2003introduction}. A Figura~\ref{fig:speedup} mostra o \textit{speedup} das versões paralelas.
 
-\begin{figure}[!htbp]
+\begin{figure}[H]
     \centering
-    \includegraphics[width=0.88\textwidth]{fig/dataset1_speedup_kmeans.png}
-    \caption{\textit{Speedup} do $k$-means no dataset1, com 150 mil pontos, em relação à versão clássica. Pontos: mediana de 5 execuções; barras: mínimo e máximo; linha tracejada: \textit{speedup} ideal.}
-    \label{fig:speedup-kmeans-d1}
-\end{figure}
-
-\begin{figure}[!htbp]
-    \centering
-    \includegraphics[width=0.88\textwidth]{fig/dataset2_speedup_kmeans.png}
-    \caption{\textit{Speedup} do $k$-means no dataset2, com 150 mil pontos, em relação à versão clássica. Pontos: mediana de 5 execuções; barras: mínimo e máximo; linha tracejada: \textit{speedup} ideal.}
-    \label{fig:speedup-kmeans-d2}
-\end{figure}
-
-\begin{figure}[!htbp]
-    \centering
-    \includegraphics[width=0.88\textwidth]{fig/dataset1_speedup_dbscan.png}
-    \caption{\textit{Speedup} do DBSCAN no dataset1, com 150 mil pontos, em relação à versão clássica. Pontos: mediana de 5 execuções; barras: mínimo e máximo; linha tracejada: \textit{speedup} ideal.}
-    \label{fig:speedup-dbscan-d1}
-\end{figure}
-
-\begin{figure}[!htbp]
-    \centering
-    \includegraphics[width=0.88\textwidth]{fig/dataset2_speedup_dbscan.png}
-    \caption{\textit{Speedup} do DBSCAN no dataset2, com 150 mil pontos, em relação à versão clássica. Pontos: mediana de 5 execuções; barras: mínimo e máximo; linha tracejada: \textit{speedup} ideal.}
-    \label{fig:speedup-dbscan-d2}
+    \makebox[\textwidth][c]{%
+        \includegraphics[width=0.57\textwidth]{fig/dataset1_speedup_kmeans.png}%
+        \includegraphics[width=0.57\textwidth]{fig/dataset2_speedup_kmeans.png}}\\[6pt]
+    \makebox[\textwidth][c]{%
+        \includegraphics[width=0.57\textwidth]{fig/dataset1_speedup_dbscan.png}%
+        \includegraphics[width=0.57\textwidth]{fig/dataset2_speedup_dbscan.png}}
+    \caption{\textit{Speedup} em relação à versão clássica com 150 mil pontos: $k$-means (acima) e
+    DBSCAN (abaixo), no dataset1 (esquerda) e no dataset2 (direita). Pontos: mediana de 5
+    execuções; barras: mínimo e máximo; linha tracejada: \textit{speedup} ideal.}
+    \label{fig:speedup}
 \end{figure}
 
 \begin{enumerate}

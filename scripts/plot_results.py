@@ -12,36 +12,53 @@ import os
 import pandas as pd
 import matplotlib.pyplot as plt
 
+plt.rcParams["font.size"] = 14
 
-def plot_dataset(df, dataset_nome, out_path, log=False, titulo=None, compacto=False):
+
+# Cores padrão do matplotlib, fixas por algoritmo (as mesmas dos gráficos de speedup).
+CORES = {"dbscan": "#1f77b4", "kmeans": "#ff7f0e"}
+
+
+def formatar_milhar(valor, _):
+    return f"{valor:,.0f}".replace(",", ".")
+
+
+def plot_dataset(df, dataset_nome, out_path, log=False, titulo=None):
     subset = df[df["dataset"] == dataset_nome].sort_values("tamanho_dataset")
     tem_min_max = "tempo_min_ms" in subset.columns and "tempo_max_ms" in subset.columns
-    fig, ax = plt.subplots(figsize=(4.8, 3.5) if compacto else (8, 5))
+    # com uma série por algoritmo, cor fixa por algoritmo; com mais séries, o ciclo padrão
+    familias = [a.split("-")[0] for a in subset["algoritmo"].unique()]
+    cor_fixa = len(familias) == len(set(familias))
+    fig, ax = plt.subplots(figsize=(8, 5))
     for algoritmo, grupo in subset.groupby("algoritmo"):
+        estilo = {"marker": "o", "label": algoritmo, "linewidth": 2, "markersize": 7}
+        if cor_fixa:
+            estilo["color"] = CORES[algoritmo.split("-")[0]]
         if tem_min_max:
             erro = [grupo["tempo_execucao_ms"] - grupo["tempo_min_ms"],
                     grupo["tempo_max_ms"] - grupo["tempo_execucao_ms"]]
             ax.errorbar(grupo["tamanho_dataset"], grupo["tempo_execucao_ms"], yerr=erro,
-                        marker="o", label=algoritmo, capsize=3)
+                        capsize=3, **estilo)
         else:
-            ax.plot(grupo["tamanho_dataset"], grupo["tempo_execucao_ms"], marker="o", label=algoritmo)
-    ax.set_xlabel("Tamanho do dataset (número de pontos)")
+            ax.plot(grupo["tamanho_dataset"], grupo["tempo_execucao_ms"], **estilo)
+    tamanhos = sorted(subset["tamanho_dataset"].unique())
+    ax.set_xticks(tamanhos, [f"{t // 1000}k" for t in tamanhos])
+    ax.set_xlabel("Tamanho do Dataset (Número de Pontos)")
     if log:
         ax.set_yscale("log")
-        ax.set_ylabel("Tempo (ms, escala log)" if compacto
-                      else "Tempo de execução (ms) — escala log")
-        ax.grid(True, which="minor", alpha=0.3)
+        ax.yaxis.set_major_formatter(formatar_milhar)
+        ax.set_ylabel("Tempo (ms, escala log)")
     else:
-        ax.set_ylabel("Tempo de execução (ms)")
-    sufixo_titulo = " (escala log em Y)" if log else ""
-    ax.set_title(titulo or f"Análise de Escalabilidade — {dataset_nome}{sufixo_titulo}")
-    if compacto:
-        ax.set_xlabel("Tamanho (mil pontos)")
-        ax.xaxis.set_major_formatter(lambda v, _: f"{v / 1000:.0f}")
-    ax.legend()
-    ax.grid(True, alpha=0.3)
+        ax.set_ylabel("Tempo (ms)")
+    ax.set_title(titulo or f"Análise de Escalabilidade — {dataset_nome}",
+                 fontsize=plt.rcParams["font.size"], pad=10)
+    ax.legend(loc="best")
+    ax.grid(True, which="major", alpha=0.8)
+    if log:
+        # linhas intermediárias (2, 3, ..., 9 de cada década) mostram a escala log
+        ax.grid(True, which="minor", axis="y", alpha=0.45, linewidth=0.6)
     fig.tight_layout()
-    fig.savefig(out_path, dpi=250 if compacto else 150)
+    fig.savefig(out_path, dpi=200)
     print(f"Salvo: {out_path}")
 
 
@@ -56,8 +73,6 @@ def main():
     parser.add_argument("--sufixo", default="", help="Sufixo do nome do arquivo (ex.: _classicos_log)")
     parser.add_argument("--titulo", default=None,
                         help="Título do gráfico; {dataset} é trocado pelo nome do dataset")
-    parser.add_argument("--compacto", action="store_true",
-                        help="Figura menor, para as letras continuarem legíveis em grade no relatório")
     args = parser.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
@@ -72,7 +87,7 @@ def main():
         titulo = args.titulo.format(dataset=dataset_nome) if args.titulo else None
         plot_dataset(df, dataset_nome,
                      f"{args.out_dir}/{dataset_nome}_escalabilidade{args.sufixo}.png",
-                     log=args.log, titulo=titulo, compacto=args.compacto)
+                     log=args.log, titulo=titulo)
 
 
 if __name__ == "__main__":

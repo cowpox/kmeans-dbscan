@@ -63,8 +63,18 @@ def plot_speedup(df, dataset_nome, algoritmo_base, config, out_path, figsize=(8,
     compacto = figsize[0] < 6
     ax.set_ylabel(f"Speedup (base: {config['classico']})" if compacto
                   else f"Speedup (tempo {config['classico']} / tempo paralelo)")
-    ax.set_title(f"Speedup — {algoritmo_base} — {dataset_nome} (n={baseline_rows['tamanho_dataset'].iloc[0]})")
-    ax.legend()
+    sufixo_n = "" if compacto else f" (n={baseline_rows['tamanho_dataset'].iloc[0]})"
+    ax.set_title(f"Speedup — {algoritmo_base} — {dataset_nome}{sufixo_n}",
+                 fontsize=plt.rcParams["font.size"])
+    # marcas do eixo nos números de threads medidos
+    ax.set_xticks(sorted(subset["num_threads"].unique()))
+    if compacto:
+        # na figura pequena, abre espaço acima dos dados para a legenda não encobri-los
+        if algoritmo_base == "dbscan":
+            ax.set_ylim(top=max_threads * 1.5)
+        ax.legend(loc="upper left", fontsize=11)
+    else:
+        ax.legend()
     ax.grid(True, alpha=0.3)
     fig.tight_layout()
     fig.savefig(out_path, dpi=250 if compacto else 150)
@@ -79,6 +89,8 @@ def main():
     parser.add_argument("--compacto", action="store_true",
                         help="Figura menor, para as letras continuarem legíveis em grade no relatório")
     args = parser.parse_args()
+    if args.compacto:
+        plt.rcParams["font.size"] = 13
 
     os.makedirs(args.out_dir, exist_ok=True)
     df = pd.read_csv(args.csv)

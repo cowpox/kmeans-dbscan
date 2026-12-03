@@ -135,7 +135,7 @@ observação de granularidade do Tópico 28 da disciplina: operações baratas
 (tempo total pequeno) tornam o overhead de medição proporcionalmente mais
 importante que o efeito que se está tentando medir.
 
-### 5.3 Conexão com a hipótese de cache/localidade do experimento_05
+### 5.3 Conexão com o experimento_05-v2
 
 Esse resultado antecipa o que o experimento_05-v2 mostra de forma ainda
 mais clara (ver `docs/analise_experimento_05-v2.md` §5): o ganho da

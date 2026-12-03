@@ -94,12 +94,16 @@ alguma dessas linhas. Com `d=50`, o acumulador (3.200 bytes, 50 linhas de
 cache) é grande o bastante para que a colisão, quando ocorre, afete uma
 fração muito menor do total de escritas por ponto.
 
-Essa é exatamente a mesma lógica de **localidade espacial e linha de
-cache** dos Tópicos 04 e 30 da disciplina, agora vista do lado inverso do
-achado do experimento_05 original (lá, o speedup superlinear do DBSCAN em
-alta dimensão foi atribuído a um ganho de localidade do paralelo sobre o
-sequencial; aqui, é uma perda de localidade do paralelo *antes* da
-correção, que desaparece conforme a dimensão cresce).
+Essa é exatamente a lógica de **localidade espacial e linha de cache** dos
+Tópicos 04 e 30 da disciplina: uma perda de desempenho do paralelo *antes*
+da correção, que diminui conforme a dimensão cresce.
+
+> **Correção (2026-12-03):** a primeira versão deste parágrafo ligava este
+> resultado ao speedup de 38× do DBSCAN no experimento_05 original, como se
+> aquele também fosse um efeito de cache. Não é: o 38× vem principalmente de
+> diferenças de código entre a versão clássica e a paralela-S (ver
+> `docs/analise_experimento_05.md` §4.3). O efeito de cache documentado neste
+> experimento é só o do k-means.
 
 ### 5.2 Por que o ganho cai um pouco em 16 threads
 
@@ -132,14 +136,12 @@ maximizar trabalho útil em paralelo").
    dimensão (d=50)** — confirmando que o mecanismo por trás do bug era
    realmente contenção de cache em acumuladores pequenos, não outro efeito.
 2. Esse resultado, combinado com o do experimento_01-v2 (mesma correção,
-   datasets originais, também d=2), e com o achado original do
-   experimento_05 (speedup superlinear do DBSCAN em alta dimensão, por
-   razões de localidade), dá ao grupo um conjunto consistente de evidências
-   sobre como localidade de memória e cache afetam diretamente o
-   desempenho de algoritmos paralelos de memória compartilhada — indo bem
-   além do que o enunciado do trabalho pedia.
-3. Prática recomendada para o relatório: usar os três documentos
-   (`analise_experimento_01.md`→`01-v2.md` e `05.md`→`05-v2.md`) como um
-   arco narrativo: descoberta do speedup superlinear → hipótese de cache →
-   correção de um bug real de false sharing → confirmação quantitativa da
-   hipótese ao variar a dimensão.
+   datasets originais, também d=2), dá ao grupo evidência de como a
+   localidade de memória e a cache afetam o desempenho de um algoritmo
+   paralelo de memória compartilhada — além do que o enunciado pedia.
+3. Arco narrativo sugerido para o relatório: suspeita de false sharing no
+   k-means → revisão de código → correção → confirmação quantitativa
+   (controle estável, ganho maior onde o acumulador é menor).
+   *(Correção de 2026-12-03: a versão anterior deste item começava pelo
+   speedup de 38× do DBSCAN como "descoberta de cache"; essa leitura foi
+   descartada — ver `docs/analise_experimento_05.md` §4.3.)*

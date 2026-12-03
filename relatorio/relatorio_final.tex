@@ -62,7 +62,7 @@
         \begin{minipage}[c]{0.60\linewidth}
             {\Large \textbf{Ciência de Dados e Inteligência Artificial}}\\
             {\normalsize \textbf{Disciplina:} Computação Escalável}\\
-            {\normalsize \textbf{Professor:} Larissa C. Shimomura}
+            {\normalsize \textbf{Professora:} Larissa C. Shimomura}
         \end{minipage}\hfill
         \begin{minipage}[c]{0.37\linewidth}
             \includegraphics[width=\linewidth]{fig/logo_uel.png}
@@ -183,12 +183,19 @@ As versões paralelas dos dois algoritmos compartilham cinco decisões:
     definidas antes da execução, sem troca de trabalho entre as \textit{threads}. Esse mapeamento tem custo de coordenação mínimo e é o indicado quando o custo de cada tarefa é conhecido e
     aproximadamente uniforme~\cites[p.~17--18, 24]{shimomura2026aula7}[seç.~3.4.1]{grama2003introduction}.
     A condição é atendida no $k$-means, mas não no DBSCAN, como discutiremos na
-    Seção~\ref{sec:dbscan}.
+    Seção~\ref{sec:dbscan}. Por serem contíguas, as faixas também favorecem a localidade
+    espacial: cada \textit{thread} percorre os seus pontos em ordem e escreve numa região
+    contínua dos vetores de saída, de modo que aproveita os blocos de memória trazidos para a
+    \textit{cache}, e duas \textit{threads} só disputam uma mesma linha de \textit{cache} nas
+    fronteiras entre faixas~\cite[p.~39--42]{shimomura2026aula7}.
     \item \textbf{\textit{Pool} fixo e uma tarefa por faixa:} o programa principal cria, com
     \texttt{newFixedThreadPool}, um \textit{pool} de $P$ \textit{threads} reaproveitado por todas as fases e
     iterações, o que evita o custo de criar uma \textit{thread} por
     tarefa~\cite[p.~45--49]{shimomura2026aula7}. Cada fase submete até $P$ tarefas de cerca de $n/P$ pontos, uma granularidade grossa~\cite[p.~12--13]{shimomura2026aula7}. A \textit{thread}
-    principal submete as tarefas e combina os resultados.
+    principal submete as tarefas e combina os resultados. O \textit{pool} com uma fila única de
+    tarefas segue o padrão mestre-escravo: a \textit{thread} principal cria as tarefas, e cada
+    \textit{thread} do \textit{pool} retira a próxima da fila quando fica
+    livre~\cites[p.~35--36]{shimomura2026aula7}[seç.~5.5]{mattson2004patterns}.
     \item \textbf{Barreira com \texttt{Future.get}:} antes de iniciar uma fase, a \textit{thread}
     principal espera todas as tarefas da fase anterior, e o método também propaga as exceções das
     tarefas~\cite[p.~54--55]{shimomura2026aula7}. É o padrão de ordenação de tarefas visto em
@@ -316,6 +323,9 @@ paraleliza a classificação das bordas. Tem quatro fases, separadas por barreir
     \item \textbf{Rótulos:} a numeração dos componentes é sequencial, na ordem do conjunto, para que
     os identificadores sejam estáveis; a classificação de bordas e ruído é paralela, por faixa.
 \end{enumerate}
+No grafo de dependência de tarefas, as quatro fases formam uma cadeia: as tarefas de uma mesma
+fase são independentes entre si e rodam em paralelo, e cada fase só começa quando todas as tarefas
+da anterior terminam~\cite[p.~18--20]{shimomura2026aula6}.
 A Tabela~\ref{tab:compartilhamento} resume como cada dado é compartilhado entre as fases.
 
 \begin{table}[H]
@@ -422,6 +432,11 @@ duas dimensões informativas e as demais preenchidas com ruído uniforme, até 5
     \item \textbf{Linguagem:} Java, executado na JVM HotSpot do Java 24.
     \item \textbf{Máquina:} todos os testes rodaram na mesma máquina, com processador Intel Core
     i7-10700F (8 núcleos físicos e 16 \textit{threads} lógicas), 64 GB de memória RAM e sistema operacional Windows 11.
+    É um sistema MIMD de memória compartilhada~\cite[seç.~2.3.2]{pacheco2011introduction}: todas
+    as \textit{threads} enxergam os mesmos dados, e a coordenação entre elas se faz por
+    sincronização, sem troca de mensagens. As 16 \textit{threads} lógicas vêm do
+    \textit{hyperthreading}, em que duas \textit{threads} dividem as unidades de execução de um
+    mesmo núcleo físico.
     \item \textbf{Memória da JVM:} os \textit{scripts} não fixam o limite de memória
     (\texttt{-Xmx}); todas as
     versões usam o limite padrão da JVM, de um quarto da memória física, o mesmo para todas, porque
@@ -629,6 +644,38 @@ cada algoritmo apenas consigo mesmo. Com 16 \textit{threads}:
     não medimos.
 \end{enumerate}
 
+\topico{Efeito do falso compartilhamento no $\boldsymbol{k}$-means}
+A primeira versão das duas implementações paralelas do $k$-means alocava todos os acumuladores
+de uma vez, na \textit{thread} principal, antes de submeter as tarefas. Vetores pequenos alocados
+em sequência tendem a ficar vizinhos na memória: com $k = 8$ e $d = 2$, o vetor de somas de um
+grupo ocupa 16 bytes, e vários cabem numa mesma linha de \textit{cache} de 64 bytes. Assim, os
+acumuladores de \textit{threads} diferentes podiam dividir uma linha, e cada escrita no laço de
+atribuição invalidava a cópia dessa linha nos outros
+núcleos~\cites[seç.~4.10]{pacheco2011introduction}[p.~39--42]{shimomura2026aula7}. A versão
+corrigida, descrita na Seção~\ref{sec:kmeans}, aloca os acumuladores dentro de cada tarefa, e
+todos os números das seções anteriores já são dela.
+
+Para medir o efeito, repetimos as medidas do $k$-means com a versão corrigida, com a mesma
+metodologia, e as comparamos com as da primeira versão. O DBSCAN não mudou e não foi medido de
+novo. Como as duas séries foram medidas em dias diferentes, usamos o \texttt{kmeans-classico}, que
+não tem acumuladores por faixa, como controle:
+\begin{enumerate}
+    \item \textbf{Controle:} entre as duas séries, o tempo do \texttt{kmeans-classico} variou
+    no máximo 10\% para mais ou para menos, sem tendência.
+    \item \textbf{Versões paralelas, com 4 \textit{threads}:} com 150 mil pontos, o tempo do
+    \texttt{kmeans} caiu 37\% no dataset1 (de 346 para 218 ms) e 15\% no dataset2, e o do
+    \texttt{kmeans-paralelo-s}, 28\% e 17\%. No dataset1, a queda passou de cerca de 15\% para
+    cerca de 30\% a partir de 90 mil pontos.
+    \item \textbf{\textit{Speedup}:} com 150 mil pontos e 4 \textit{threads}, no dataset1, o
+    \textit{speedup} do \texttt{kmeans} passou de 2,8 para 4,6. No dataset2, cuja versão clássica
+    leva cerca de 220 ms, as diferenças ficaram dentro da variação entre execuções.
+    \item \textbf{Efeito do número de dimensões:} entre 2 e 8 \textit{threads}, o ganho médio de
+    \textit{speedup} do \texttt{kmeans} foi de 1,34 com 2 dimensões e de 0,24 com 50. Com 50
+    dimensões, o vetor de somas de um grupo ocupa 400 bytes, várias linhas de \textit{cache}, e as
+    linhas divididas entre \textit{threads} são uma fração pequena do total. O resultado é
+    compatível com o falso compartilhamento como causa da lentidão da primeira versão.
+\end{enumerate}
+
 \topico{Qualidade dos agrupamentos}
 Medimos a concordância com os grupos de origem pelo índice de Rand ajustado (ARI), que vale 1 para
 agrupamentos idênticos e fica próximo de 0 para uma atribuição ao acaso.
@@ -663,7 +710,9 @@ agrupamentos idênticos e fica próximo de 0 para uma atribuição ao acaso.
     \item \textbf{Quando paralelizar:} o ganho depende do volume de trabalho. Com 10 mil pontos, o
     $k$-means paralelo foi mais lento que o clássico; com 150 mil, foi 4,2 e 2,0 vezes mais rápido.
     \item \textbf{Decisões de projeto:} no DBSCAN, a versão sem trava global teve 2,1 e 2,4 vezes o \textit{speedup} da versão com trava, resultado que reúne também outras diferenças entre as duas.
-    No $k$-means em duas dimensões, paralelizar a redução não trouxe ganho relevante.
+    No $k$-means em duas dimensões, paralelizar a redução não trouxe ganho relevante; já alocar os
+    acumuladores dentro de cada tarefa, evitando o falso compartilhamento, reduziu o tempo em até
+    37\%.
     \item \textbf{Escolha do algoritmo:} o mais rápido não é sempre o mais adequado. O $k$-means
     exige $k$ e favorece grupos esféricos; o DBSCAN dispensa $k$, separa o ruído e reproduziu melhor
     os grupos alongados, a um custo muito maior.

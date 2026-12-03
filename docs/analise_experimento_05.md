@@ -116,26 +116,47 @@ ponto-a-centróide (poucas operações por thread, mas também poucos
 centróides), então o overhead relativo já era pequeno mesmo em d=2.
 
 No DBSCAN, o efeito é muito maior, especialmente no `dbscan-paralelo-s`
-(lock-free, Union-Find com CAS): **10,15× em d=2 → 38,00× em d=50** — um
-speedup *superlinear* (acima do número de threads usadas). Isso é o mesmo
-fenômeno "acima do ideal" discutido a partir do gráfico do experimento_01
-(ver `docs/analise_experimento_01.md`), aqui muito mais acentuado.
+(lock-free, Union-Find com CAS): **10,15× em d=2 → 38,00× em d=50** — acima
+do número de threads usadas. Como mostra a seção 4.3, a maior parte desse
+valor não vem do paralelismo, e sim de diferenças de código entre a versão
+clássica (a base do speedup) e a paralela-S.
 
-### 4.3 Por que speedup superlinear? Não é só paralelismo "puro"
+### 4.3 Por que speedup acima de 16×? Diferença de código, não cache
+
+> **Correção (2026-12-03):** a primeira versão desta seção atribuía o 38×
+> a um efeito de cache/localidade (o sequencial caberia pior na cache que
+> as fatias de cada thread). A revisão do relatório final, feita pelo
+> Herik, mostrou que os próprios números deste experimento apontam outra
+> causa, mais simples, e a hipótese de cache não se sustenta. O texto
+> abaixo substitui a explicação anterior.
 
 Um speedup de 38× com 16 threads não pode ser explicado só por divisão de
-trabalho — o paralelismo ideal máximo com 16 threads é 16×. A explicação
-mais provável é um efeito de **cache/localidade de memória**: o
-`dbscan-classico` sequencial, processando os 25.000 pontos × 50 dimensões
-em um único laço, tem um padrão de acesso à memória que não cabe bem nos
-caches L2/L3 da CPU conforme d cresce — cada busca de vizinhos relê uma
-fatia grande de dados repetidamente. Já a versão paralela divide os pontos
-entre threads, e cada thread trabalha sobre uma fatia menor dos dados, que
-cabe melhor no cache daquele núcleo. Ou seja, o "ganho" medido não é só
-"16 núcleos fazendo o trabalho de 1" — é também o sequencial pagando uma
-penalidade de cache que o paralelo, ao fragmentar os dados, paga bem menos.
-Essa é uma leitura razoável, mas não comprovada por profiling de cache
-neste experimento (ver seção 5, limitações).
+trabalho — o máximo com 16 threads é 16×. Separando o valor em duas partes:
+
+| d | `dbscan-paralelo-s` com 1 thread vs. clássico | de 1 para 16 threads (mesma versão) | total |
+|---|---|---|---|
+| 2  | 2,32× | 4,37× | 10,15× |
+| 50 | **6,31×** | 6,02× | 38,00× |
+
+- **Com 1 thread, sem nenhum paralelismo, a versão paralela-S já é 6,3×
+  mais rápida que a clássica em d=50** (2,3× em d=2). Isso é diferença de
+  código: (i) `withinEps` interrompe o cálculo da distância assim que a
+  soma parcial passa de ε², enquanto o `dbscan-classico` sempre soma as d
+  dimensões — e quanto maior d, mais operações essa interrupção poupa;
+  (ii) a detecção de núcleos para de contar vizinhos ao atingir `minPts`;
+  (iii) cada par de núcleos é comparado uma vez só; (iv) a versão clássica
+  guarda cada vizinhança numa `List<Integer>` (alocação e *boxing*).
+- **O ganho que vem das threads é de ~6× com 16 threads**, abaixo do
+  ideal — consistente com 8 núcleos físicos e hyperthreading.
+- A versão `dbscan` (lock global), que conta vizinhos com parada em
+  `minPts` mas calcula a distância inteira, fica em 2,24× com 1 thread em
+  d=50 — o que reforça que a interrupção da distância responde por boa
+  parte da diferença da paralela-S.
+
+Ou seja, o 38× mede "versão otimizada com 16 threads" contra "versão
+ingênua com 1 thread", não um efeito de cache. A interrupção da distância
+como causa principal é compatível com os números, mas o número de
+operações poupadas não foi medido.
 
 ### 4.4 O baseline sequencial de DBSCAN cresce mais rápido com d do que o do k-means
 
@@ -159,9 +180,11 @@ paralelismo.
    necessária para viabilizar a execução, documentada na seção 2.
 2. **Sem d=500**: não sabemos se o efeito observado (speedup crescente com
    d) continua crescendo, satura, ou reverte em dimensões ainda maiores.
-3. **A hipótese de cache/localidade (seção 4.3) não foi verificada por
-   profiling** (ex. `perf stat`, contadores de cache miss) — é a explicação
-   mais plausível dado o padrão observado, mas permanece uma inferência.
+3. **A explicação do 38× (seção 4.3) se apoia na decomposição dos
+   speedups, não em contagem de operações** — não medimos quantas
+   operações de distância a interrupção por ε² poupa em cada dimensão.
+   (Correção de 2026-12-03: a limitação original falava de uma hipótese de
+   cache, descartada — ver seção 4.3.)
 4. Mesma ressalva metodológica dos experimentos anteriores: tempos de
    execução em notebook/desktop compartilhado com o sistema operacional,
    sujeitos a ruído de agendamento — mitigado pelas 5 repetições e uso da
@@ -173,8 +196,10 @@ paralelismo.
    pela lei de Amdahl: mais trabalho por ponto reduz o peso relativo do
    overhead de sincronização, aumentando o ganho de paralelizar.
 2. O efeito é pequeno no k-means (ganho de ~1,3× no speedup máximo entre
-   d=2 e d=50) e muito grande no DBSCAN (ganho de ~3,7× no speedup máximo,
-   chegando a speedup superlinear de 38× com 16 threads em d=50).
+   d=2 e d=50). No DBSCAN, o speedup medido contra a versão clássica chega
+   a 38× com 16 threads em d=50, mas ~6,3× disso já existe com 1 thread
+   (diferença de código, principalmente a interrupção do cálculo da
+   distância) — o ganho que vem só das threads é de ~6× (seção 4.3).
 3. **Descoberta adicional, não planejada:** o custo absoluto do DBSCAN é
    mais sensível a d do que o do k-means (~10,2× de aumento no tempo
    sequencial entre d=2 e d=50, contra ~5,2× no k-means) — relevante tanto

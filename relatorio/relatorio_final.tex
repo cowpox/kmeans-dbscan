@@ -687,8 +687,30 @@ agrupamentos idênticos e fica próximo de 0 para uma atribuição ao acaso.
     não piorou até 1000 dimensões: a partir de 4, o DBSCAN ficou acima de 0,96, e o $k$-means,
     repetido com 5 sementes, entre 0,83 e 1,00, conforme a semente. Dimensões de ruído foram muito
     mais prejudiciais: com 3 delas somadas às 2 informativas, a mediana do ARI do $k$-means caiu de
-    0,68 para 0,08, e o DBSCAN, que manteve 0,65, caiu para 0,16 com uma a mais.
+    0,68 para 0,08, e o DBSCAN, que manteve 0,65, caiu para 0,16 com uma a mais
+    (Figura~\ref{fig:ari-dimensao}).
 \end{enumerate}
+
+Os dois conjuntos oficiais têm o mesmo número de atributos, e a variação desse número foi
+tratada nestas avaliações. A Figura~\ref{fig:ari-dimensao} mostra o contraste entre as duas
+variantes. Quando todas as dimensões carregam a estrutura dos grupos, cada dimensão a mais
+reforça a separação entre eles, e os dois algoritmos chegam perto do agrupamento de origem. Já
+as dimensões de ruído somam distância sem informação sobre os grupos, e as distâncias entre
+pontos de grupos diferentes passam a se confundir com as distâncias dentro de um mesmo grupo. O
+$k$-means perdeu qualidade desde a primeira dimensão de ruído, e o DBSCAN resistiu até três, mas
+também caiu.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{fig/ari_vs_dimensao.png}
+    \caption{ARI conforme o número de dimensões, com 30 mil pontos e 8 grupos, nas versões
+    paralelas-S. (a) Todas as dimensões informativas, de 1 a 1000 (eixo em escala log). (b) Duas
+    dimensões informativas e as demais de ruído uniforme, até 10 no total. $k$-means: mediana de 5
+    sementes, com barras do mínimo ao máximo; os pontos em 0,83 com barra até 1,00 são execuções
+    que pararam num mínimo local, conforme a semente. DBSCAN: uma execução, com $\varepsilon$
+    calibrado para cada número de dimensões.}
+    \label{fig:ari-dimensao}
+\end{figure}
 
 % ======================================================================== 5
 \FloatBarrier

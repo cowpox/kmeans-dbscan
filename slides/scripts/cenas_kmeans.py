@@ -71,10 +71,15 @@ def balao(texto, alvo, dx, dy, folga=22, tamanho=25):
 
 
 class CenaKMeans(CenaBase):
+    passos = PASSOS
+    partes = [(0, N)]
+    nomes_faixa = ["thread única"]
+    nomes_a_direita = True
+
     def cenario(self, rotulos=None, centros_t=None, passo=None, pontos=True):
         """Monta o estado estático em que a cena começa."""
         self.plano = Plano(PONTOS)
-        self.faixa = Faixa(N, [(0, N)], ["thread única"])
+        self.faixa = Faixa(N, self.partes, self.nomes_faixa, self.nomes_a_direita)
         rotulos = rotulos or [None] * N
         self.plano.pintar(rotulos)
         self.faixa.pintar(rotulos)
@@ -86,7 +91,7 @@ class CenaKMeans(CenaBase):
             self.trilhas = self.trilhas_de(centros_t)
             self.marcadores = self.marcar(centros_apos(centros_t))
             self.add(self.trilhas, self.marcadores)
-        self.etapa = VGroup() if passo is None else etapa(passo + 1, PASSOS[passo])
+        self.etapa = VGroup() if passo is None else etapa(passo + 1, self.passos[passo])
         self.add(self.etapa)
 
     def redesenhar(self):
@@ -103,7 +108,7 @@ class CenaKMeans(CenaBase):
                         for c, h in enumerate(historico(t))])
 
     def trocar_passo(self, passo):
-        novo = etapa(passo + 1, PASSOS[passo])
+        novo = etapa(passo + 1, self.passos[passo])
         antigo, self.etapa = self.etapa, novo
         return [FadeOut(antigo), FadeIn(novo)]
 
@@ -287,12 +292,12 @@ class KO03DemaisCentros(CenaKMeans):
 def balao_menor(cena):
     r = ITS[0].rotulos[0]
     a, b = cena.px(PONTOS[0]), cena.px(centros_apos(0)[r])
-    return balao("menor distância: define a cor", ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2),
-                 0, -130)
+    alvo = (3 * a[0] + b[0]) / 4, (3 * a[1] + b[1]) / 4
+    return balao("centróide mais próximo", alvo, 170, -100)
 
 
 def balao_indice(cena):
-    return balao("um índice de cada vez, em ordem", cena.px_faixa(2), 260, -70, folga=14)
+    return balao("um índice de cada vez, em ordem", cena.px_faixa(2), 200, -80, folga=14)
 
 
 class KO04Distancias(CenaKMeans):
@@ -368,7 +373,7 @@ class KO06TodosOsPontos(CenaKMeans):
 
 
 def balao_media(cena):
-    return balao("média do cluster: novo centro", cena.px(ITS[0].centros[0]), 0, -150)
+    return balao("média do cluster: novo centro", cena.px(ITS[0].centros[0]), 130, -150)
 
 
 class KO07Media(CenaKMeans):

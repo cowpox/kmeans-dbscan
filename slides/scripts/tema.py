@@ -37,6 +37,7 @@ VERDE_FUNDO = "#f2f9f4"
 AMBAR = "#e0a63c"
 AMBAR_TXT = "#8a5a0b"
 AMBAR_FUNDO = "#fdf4e3"
+ROXO = "#9358c4"
 BRANCO = "#ffffff"
 
 # Cores dos clusters (as mesmas do artifact interativo).

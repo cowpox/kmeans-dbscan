@@ -10,7 +10,7 @@ o plano inteiro a cada quadro (ver ``CenaBase.tocar``).
 """
 import numpy as np
 from manim import (
-    LEFT, RIGHT, Arrow, Circle, Line, Rectangle, RoundedRectangle, Scene, Triangle,
+    LEFT, RIGHT, Arrow, Circle, FadeIn, Line, Rectangle, RoundedRectangle, Scene, Triangle,
     UpdateFromFunc, VGroup, VMobject,
 )
 
@@ -27,6 +27,9 @@ FAIXA_L, FAIXA_A = PLANO_L, 34
 
 RAIO_PONTO = 6.0
 Z_LINHA, Z_TRILHA, Z_PONTO, Z_ANEL, Z_CENTRO, Z_BALAO = 1, 2, 3, 4, 5, 6
+
+# Quadros parados no fim de cada trecho, depois que o balão aparece.
+PAUSA_ANTES_DO_CORTE = 0.5
 
 
 def retangulo(x, y, largura, altura, cor=tema.BRANCO, borda=None, raio=0, espessura=2,
@@ -124,7 +127,7 @@ def centro(posicao, cor):
 class Faixa:
     """Os índices do dataset em linha, divididos entre as threads, com um cursor cada."""
 
-    def __init__(self, n, faixas, nomes):
+    def __init__(self, n, faixas, nomes, nomes_a_direita=True):
         self.n = n
         self.faixas = faixas
         self.largura = FAIXA_L / n
@@ -134,7 +137,11 @@ class Faixa:
             x = FAIXA_X + inicio * self.largura
             largura = (fim - inicio) * self.largura
             self.fundo.add(retangulo(x, FAIXA_Y, largura - 3, FAIXA_A, tema.FAIXAS[t % 4]))
-            self.nomes.add(rotulo(nome, x + 4, FAIXA_Y - 18, tema.TINTA, 22))
+            if nomes_a_direita:
+                self.nomes.add(rotulo(nome, x + largura - 8, FAIXA_Y - 18, tema.TINTA, 22,
+                                      alinhar="direita"))
+            else:
+                self.nomes.add(rotulo(nome, x + 4, FAIXA_Y - 18, tema.TINTA, 22))
         self.celulas = VGroup(*[
             retangulo(FAIXA_X + i * self.largura + 1.5, FAIXA_Y + 6,
                       self.largura - 3.5, FAIXA_A - 12, tema.BRANCO, opacidade=0.0)
@@ -197,7 +204,9 @@ def seta_com_texto(texto, de, ate, tamanho=25):
     seta = Arrow(ponto(*inicio), ponto(*ate), buff=0, color=tema.AMBAR_TXT, stroke_width=6,
                  max_tip_length_to_length_ratio=0.25, max_stroke_width_to_length_ratio=20,
                  tip_length=px(20))
-    return VGroup(seta, balao, mob).set_z_index(Z_BALAO)
+    grupo = VGroup(seta, balao, mob).set_z_index(Z_BALAO)
+    grupo.e_balao = True
+    return grupo
 
 
 def trajetoria(posicoes, cor):
@@ -219,7 +228,26 @@ class CenaBase(Scene):
 
     Sem isso o Manim congela num fundo estático tudo que não está sendo animado e
     que veio antes na lista da cena, e a faixa e os pontos param de atualizar.
+
+    A animação é cortada em trechos: cada vez que um balão aparece, o trecho termina,
+    para a apresentação só avançar quando quem fala quiser. As pausas que viriam logo
+    depois do corte são ignoradas, e o trecho seguinte começa direto no movimento.
     """
+
+    cortado = False
+
+    def play(self, *animacoes, **opcoes):
+        self.cortado = False
+        super().play(*animacoes, **opcoes)
+        if any(hasattr(m, "e_balao") for a in animacoes if isinstance(a, FadeIn)
+               for m in a.mobject.get_family()):
+            super().wait(PAUSA_ANTES_DO_CORTE)
+            self.next_section()
+            self.cortado = True
+
+    def wait(self, *args, **opcoes):
+        if not self.cortado:
+            super().wait(*args, **opcoes)
 
     def tocar(self, *animacoes, **opcoes):
         vivos = [UpdateFromFunc(m, lambda m: m) for m in self.redesenhar()]

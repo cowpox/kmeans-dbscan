@@ -31,8 +31,10 @@ import java.util.concurrent.Future;
  *      tarefa por faixa, e as faixas não se sobrepõem.
  *   3. Atribuição (paralela): em cada iteração, cada tarefa do ExecutorService rotula os
  *      seus pontos com o centróide mais próximo (distância euclidiana ao quadrado) e
- *      acumula soma e contagem por cluster em arrays só dela. Como nenhuma estrutura é
- *      compartilhada para escrita, não há lock nem operação atômica.
+ *      acumula soma e contagem por cluster em arrays só dela, sem lock nem operação
+ *      atômica. Os arrays são alocados dentro da própria tarefa: alocados em sequência
+ *      por uma só thread, os de faixas vizinhas podiam dividir a mesma linha de cache
+ *      (false sharing).
  *   4. Barreira e redução (sequencial): o laço espera todas as tarefas (Future.get) e
  *      junta as somas parciais sempre na mesma ordem de faixas. Isso mantém o resultado
  *      determinístico, e a ordem fixa das somas em ponto flutuante mantém o resultado
@@ -92,34 +94,31 @@ public final class KMeansClustering implements ClusteringAlgorithm {
         for (int iteration = 0; iteration < maxIter; iteration++){
             // cada faixa tem seus próprios acumuladores (soma e contagem por cluster), sem lock
             double[][] currentCentroids = centroids;
-            double[][][] partialSums = new double[numChunks][k][dimensions];
-            int[][] partialCounts = new int[numChunks][k];
 
-            List<Future<?>> tasks = new ArrayList<>();
+            List<Future<Partial>> tasks = new ArrayList<>();
             for (int chunk = 0; chunk < numChunks; chunk++){
                 // submete uma task por faixa ao executor
                 int from = chunk * chunkSize;
                 int to = Math.min(n, from + chunkSize);
-                double[][] sums = partialSums[chunk];
-                int[] counts = partialCounts[chunk];
                 // cada task atribui os pontos ao centróide mais próximo
                 tasks.add(executor.submit(
-                        () -> assignRange(dataset, currentCentroids, labels, from, to, sums, counts)));
+                        () -> assignChunk(dataset, currentCentroids, labels, from, to)));
             }
             // espera todas as faixas terminarem antes de recalcular os centróides
-            for (Future<?> task : tasks){
-                task.get();
+            List<Partial> partials = new ArrayList<>();
+            for (Future<Partial> task : tasks){
+                partials.add(task.get());
             }
 
             // Junta as somas das faixas na ordem
-            double[][] sums = partialSums[0];
-            int[] counts = partialCounts[0];
+            double[][] sums = partials.get(0).sums();
+            int[] counts = partials.get(0).counts();
             for (int chunk = 1; chunk < numChunks; chunk++){
                 for (int c = 0; c < k; c++){
-                    counts[c] += partialCounts[chunk][c];
+                    counts[c] += partials.get(chunk).counts()[c];
                     // soma por dimensão
                     for (int j = 0; j < dimensions; j++){
-                        sums[c][j] += partialSums[chunk][c][j];
+                        sums[c][j] += partials.get(chunk).sums()[c][j];
                     }
                 }
             }
@@ -189,6 +188,18 @@ public final class KMeansClustering implements ClusteringAlgorithm {
                 centroids[c] = dataset.get(chosen).getFeatures().clone();
             }
             return centroids;
+        }
+
+        // somas e contagens por cluster de uma faixa de pontos
+        record Partial(double[][] sums, int[] counts){}
+
+        // Tarefa de uma faixa: aloca os acumuladores na própria thread (evita false sharing)
+        static Partial assignChunk(List<DataPoint> dataset, double[][] centroids, int[] labels,
+                                        int from, int to){
+            double[][] sums = new double[centroids.length][centroids[0].length];
+            int[] counts = new int[centroids.length];
+            assignRange(dataset, centroids, labels, from, to, sums, counts);
+            return new Partial(sums, counts);
         }
 
         // Atribui cada ponto de [from, to) ao centróide mais próximo e acumula soma e contagem

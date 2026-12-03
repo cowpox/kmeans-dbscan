@@ -24,7 +24,7 @@ import java.util.concurrent.Future;
  *
  * Estratégia (por iteração, depois da inicialização k-means++ idêntica à do KMeansClustering):
  *   1. Atribuição (paralela): igual ao KMeansClustering. Uma tarefa por faixa de pontos,
- *      cada uma com somas e contagens só dela, sem lock.
+ *      cada uma com somas e contagens só dela, alocadas na própria thread, sem lock.
  *   2. Contagens (sequencial): soma das contagens das faixas, O(P . k). É pequena perto
  *      das somas, que têm d vezes mais elementos.
  *   3. Redução e atualização (paralela): o vetor de somas é visto como k . d posições
@@ -82,34 +82,31 @@ public final class KMeansClusteringS implements ClusteringAlgorithm {
 
         for (int iteration = 0; iteration < maxIter; iteration++) {
             double[][] currentCentroids = centroids;
-            double[][][] partialSums = new double[numChunks][k][dimensions];
-            int[][] partialCounts = new int[numChunks][k];
 
             // 1. atribuição paralela
-            List<Future<?>> tasks = new ArrayList<>();
+            List<Future<KMeansClustering.Partial>> assignments = new ArrayList<>();
             for (int chunk = 0; chunk < numChunks; chunk++) {
                 int from = chunk * chunkSize;
                 int to = Math.min(n, from + chunkSize);
-                double[][] sums = partialSums[chunk];
-                int[] counts = partialCounts[chunk];
-                tasks.add(executor.submit(
-                        () -> KMeansClustering.assignRange(dataset, currentCentroids, labels, from, to, sums, counts)));
+                assignments.add(executor.submit(
+                        () -> KMeansClustering.assignChunk(dataset, currentCentroids, labels, from, to)));
             }
-            for (Future<?> task : tasks) {
-                task.get();
+            List<KMeansClustering.Partial> partials = new ArrayList<>();
+            for (Future<KMeansClustering.Partial> task : assignments) {
+                partials.add(task.get());
             }
 
             // 2. contagens totais por cluster
             int[] counts = new int[k];
             for (int chunk = 0; chunk < numChunks; chunk++) {
                 for (int c = 0; c < k; c++) {
-                    counts[c] += partialCounts[chunk][c];
+                    counts[c] += partials.get(chunk).counts()[c];
                 }
             }
 
             // 3. redução paralela + atualização: cada tarefa cuida de uma fatia de k . d posições
             double[][] newCentroids = new double[k][dimensions];
-            tasks.clear();
+            List<Future<?>> tasks = new ArrayList<>();
             for (int r = 0; r < numReduce; r++) {
                 int from = r * reduceSize;
                 int to = Math.min(cells, from + reduceSize);
@@ -124,7 +121,7 @@ public final class KMeansClusteringS implements ClusteringAlgorithm {
                             // soma sempre na ordem das faixas, para o resultado ser determinístico
                             double sum = 0;
                             for (int chunk = 0; chunk < numChunks; chunk++) {
-                                sum += partialSums[chunk][c][j];
+                                sum += partials.get(chunk).sums()[c][j];
                             }
                             newCentroids[c][j] = sum / counts[c];
                         }

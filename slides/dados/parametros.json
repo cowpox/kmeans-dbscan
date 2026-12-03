@@ -1,0 +1,9 @@
+{
+  "k": 3,
+  "seed": 256,
+  "eps": 4.5,
+  "minPts": 4,
+  "largura": 150.0,
+  "altura": 58.0,
+  "seed_dos_dados": 1
+}

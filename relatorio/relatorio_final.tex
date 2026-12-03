@@ -1,0 +1,757 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{csquotes}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage[font=footnotesize,justification=justified,tableposition=top,skip=6pt]{caption}
+\usepackage[font=scriptsize]{subcaption}
+\usepackage{url}
+\usepackage{enumitem}
+% Recuo somente nas listas numeradas; o restante do texto fica na margem.
+\setlist[enumerate,1]{leftmargin=2.5em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt plus 2pt minus 1pt}
+\newcommand{\topico}[1]{\par\medskip$\bullet$~\textbf{#1}\par\nopagebreak}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue}
+
+\usepackage[backend=bibtex,style=numeric,defernumbers=true,sorting=nyt]{biblatex}
+\addbibresource{../docs/revisao-literatura/referencias.bib}
+\addbibresource{livros.bib}
+\renewcommand*{\multicitedelim}{\addsemicolon\space}
+\DeclareBibliographyCategory{citado}
+\AtEveryCitekey{\addtocategory{citado}{\thefield{entrykey}}}
+% Os campos note e keywords do .bib do projeto são anotações internas de conferência.
+\AtEveryBibitem{\clearfield{note}\clearlist{keywords}}
+
+\usepackage{geometry}
+\geometry{a4paper,
+        width=150mm,
+        top=20mm,
+        bottom=24mm,
+        bindingoffset=3mm
+        }
+\pagestyle{plain}
+
+\setstretch{1.2}
+\titleformat{\section}{\normalfont\bfseries\uppercase}{\thesection.}{1em}{}
+\titleformat{\subsection}{\normalfont\bfseries}{\thesubsection}{1em}{}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.7}
+\setlength{\emergencystretch}{3em}
+
+\begin{document}
+
+% Cabeçalho do template, somente na primeira página.
+\vspace*{-9mm}
+\noindent\makebox[\textwidth][c]{%
+    \begin{minipage}{\dimexpr\textwidth+2cm\relax}
+        \begin{minipage}[c]{0.60\linewidth}
+            {\Large \textbf{Ciência de Dados e Inteligência Artificial}}\\
+            {\normalsize \textbf{Disciplina:} Computação Escalável}\\
+            {\normalsize \textbf{Professor:} Larissa C. Shimomura}
+        \end{minipage}\hfill
+        \begin{minipage}[c]{0.37\linewidth}
+            \includegraphics[width=\linewidth]{fig/logo_uel.png}
+        \end{minipage}
+    \end{minipage}}
+\par\bigskip
+
+\begin{center}
+    \Large\textbf{Relatório Final: Projeto Prático de Processamento Paralelo e Distribuído}\\[4pt]
+    \normalsize\textbf{Integrantes:} Adriano Lúcio Uchôa Brandão, Herik Daurizio Ricardo,
+    Julia Yokoyama Massaki e Sofia Gutschow Casal\\
+    \textbf{Repositório:} \url{https://github.com/cowpox/kmeans-dbscan}
+\end{center}
+
+% ======================================================================== 1
+\section{Introdução}\label{sec:introducao}
+
+Agrupar dados (\textit{clustering}) é dividir um conjunto de pontos sem rótulo em grupos, de modo
+que os pontos de um mesmo grupo sejam mais parecidos entre si do que com os pontos dos outros
+grupos. Neste trabalho, comparamos dois algoritmos de agrupamento que partem de definições
+diferentes de grupo e que diferem também no custo e na facilidade de paralelizar.
+
+    % ---------------------------------------------------------------- k-means
+    \topico{$\boldsymbol{k}$-means}
+
+    O número de grupos $k$ é fixado de antemão, e cada grupo é representado pela média dos seus
+    pontos~\cite{macqueen1967some,lloyd1982least}.
+
+    \textbf{Passos da versão em lote}, que implementamos:
+    \begin{enumerate}
+        \item \textbf{Inicialização:} escolhe $k$ centróides iniciais. Usamos o
+        $k$-means++~\cite{arthur2007kmeanspp}, que sorteia cada novo centróide com probabilidade
+        proporcional ao quadrado da distância do ponto ao centróide mais próximo já escolhido.
+        \item \textbf{Atribuição:} cada ponto passa a pertencer ao grupo do centróide mais próximo.
+        \item \textbf{Atualização:} cada centróide é recalculado como a média dos pontos do seu
+        grupo.
+    \end{enumerate}
+    Os passos 2 e 3 se repetem até que o deslocamento dos centróides se torne desprezível, laço que a
+    literatura chama de iteração de Lloyd~\cite{arthur2007kmeanspp}. O resultado depende dos
+    centróides iniciais e não há garantia de ótimo global~\cite{macqueen1967some,lloyd1982least}.
+
+    \textbf{Custo e paralelismo:} uma iteração calcula a distância de cada um dos $n$ pontos aos
+    $k$ centróides, em $d$ dimensões, com custo $O(nkd)$, e a atribuição de um ponto não depende
+    da dos demais. Por isso, a literatura trata esse passo como relativamente fácil de
+    paralelizar~\cite{bahmani2012scalable}: cada processador recebe um bloco de pontos, acumula
+    somas e contagens parciais por grupo, e as parciais são combinadas ao fim de cada
+    iteração~\cite{dhillon2000data,zhao2009parallel}.
+
+    % ---------------------------------------------------------------- DBSCAN
+    \newpage
+    \topico{DBSCAN}
+
+    Um grupo é uma região densa do espaço~\cite{ester1996density}. O algoritmo não recebe $k$.
+
+    \textbf{Parâmetros:}
+    \begin{enumerate}
+        \item \textbf{$\boldsymbol{\varepsilon}$:} o raio da vizinhança de cada ponto.
+        \item \textbf{$\boldsymbol{\mathit{minPts}}$:} a quantidade mínima de pontos, contando o
+        próprio, que a vizinhança de raio $\varepsilon$ precisa ter para que o ponto seja de
+        núcleo.
+    \end{enumerate}
+
+    \textbf{Papéis dos pontos:} (i) núcleo, quando atinge $\mathit{minPts}$; (ii) borda, quando
+    não é núcleo, mas está a até $\varepsilon$ de um núcleo; e (iii) ruído, nos demais casos.
+    Núcleos vizinhos pertencem ao mesmo grupo, e cada ponto de borda é associado ao grupo de um núcleo vizinho. Assim, o
+    DBSCAN encontra grupos de forma arbitrária e separa o ruído.
+
+    \textbf{Custo e paralelismo:} o custo decorre das consultas de vizinhança, uma por ponto. Sem um
+    índice espacial, cada consulta percorre o conjunto inteiro, e o algoritmo compara
+    $\Theta(n^2)$ pares de pontos~\cite{schubert2017dbscan}, cada comparação com custo $O(d)$. A
+    paralelização é menos direta que a do $k$-means, porque no algoritmo original um grupo cresce
+    de vizinho em vizinho, numa expansão sequencial~\cite{ester1996density}. Patwary et
+    al.~\cite{patwary2012new} contornam essa dependência com conjuntos disjuntos
+    (\textit{union-find}), como detalha a Seção~\ref{sec:dbscan}.
+
+Os trabalhos que medem esses ganhos usam MPI, MapReduce ou Spark, ou máquinas de 36 a 40 núcleos
+com até milhões de pontos~\cite{dhillon2000data,zhao2009parallel,han2016novel,patwary2012new,wang2020theoretically}.
+Dhillon e Modha observam que adaptar a decomposição do $k$-means a \textit{threads} em memória
+compartilhada é direto, mas não medem essa versão~\cite[p.~14--15]{dhillon2000data}. O cenário deste trabalho é mais restrito: uma única máquina de 8 núcleos, \textit{threads} Java e conjuntos de
+até 150 mil pontos.
+
+Implementamos os dois algoritmos em Java, em memória compartilhada, com as \textit{threads}
+gerenciadas por um \texttt{ExecutorService}. Cada algoritmo tem três versões, descritas na
+Seção~\ref{sec:algoritmos}: uma clássica, sequencial, e duas paralelas, que diferem na forma de
+combinar os resultados das \textit{threads}; a segunda delas chamamos de paralela-S.
+Medimos o tempo de execução em dois conjuntos sintéticos, de 10 mil a 150 mil pontos, e comparamos
+o $k$-means com o DBSCAN em dois pares: as versões clássicas e as versões paralelas-S, com 4
+\textit{threads}. Como avaliação adicional, medimos também o tempo com 1 a 16 \textit{threads} para
+150 mil pontos.
+
+% ======================================================================== 2
+\section{Algoritmos Implementados}\label{sec:algoritmos}
+
+Os dois algoritmos compartilham a interface de execução e as decisões gerais de paralelização,
+descritas a seguir. As subseções tratam do que é próprio de cada um.
+
+\topico{Interface comum}
+As seis versões implementam a mesma interface, \texttt{ClusteringAlgorithm}. O método
+\texttt{run} recebe os pontos, os parâmetros do algoritmo (por exemplo, $k = 8$, ou
+$\varepsilon = 0{,}2$ e $\mathit{minPts} = 10$), o \texttt{ExecutorService} e o número de
+\textit{threads}, e devolve o rótulo de cada ponto, o número de grupos e o número de pontos de
+ruído. Um único programa principal executa qualquer das versões e grava a mesma saída: um arquivo
+com o identificador e o rótulo de cada ponto e uma linha de tempo por execução. As versões
+clássicas recebem o \textit{pool}, mas não o utilizam. A medição do tempo está descrita na
+Seção~\ref{sec:ambiente}.
+
+\topico{Decisões comuns de paralelização}
+As versões paralelas dos dois algoritmos compartilham cinco decisões:
+\begin{enumerate}
+    \item \textbf{Decomposição de dados:} a parte de maior custo computacional dos dois algoritmos aplica a mesma operação a
+    cada ponto de uma estrutura grande (a distância aos centróides, no $k$-means, e a busca de
+    vizinhos, no DBSCAN), caso em que a decomposição de dados é a
+    indicada~\cites[p.~13]{shimomura2026aula6}[seç.~3.3]{mattson2004patterns}. Os $n$ pontos
+    são divididos em $P$ faixas contíguas de índices, uma por \textit{thread}. Cada tarefa escreve
+    apenas nas posições da própria faixa dos vetores de saída, e por isso essas escritas dispensam
+    sincronização~\cite[seç.~3.6]{mattson2004patterns}.
+    \item \textbf{Balanceamento estático em blocos:} as faixas têm o mesmo número de pontos e são
+    definidas antes da execução, sem troca de trabalho entre as \textit{threads}. Esse mapeamento tem custo de coordenação mínimo e é o indicado quando o custo de cada tarefa é conhecido e
+    aproximadamente uniforme~\cites[p.~17--18, 24]{shimomura2026aula7}[seç.~3.4.1]{grama2003introduction}.
+    A condição é atendida no $k$-means, mas não no DBSCAN, como discutiremos na
+    Seção~\ref{sec:dbscan}.
+    \item \textbf{\textit{Pool} fixo e uma tarefa por faixa:} o programa principal cria, com
+    \texttt{newFixedThreadPool}, um \textit{pool} de $P$ \textit{threads} reaproveitado por todas as fases e
+    iterações, o que evita o custo de criar uma \textit{thread} por
+    tarefa~\cite[p.~45--49]{shimomura2026aula7}. Cada fase submete até $P$ tarefas de cerca de $n/P$ pontos, uma granularidade grossa~\cite[p.~12--13]{shimomura2026aula7}. A \textit{thread}
+    principal submete as tarefas e combina os resultados.
+    \item \textbf{Barreira com \texttt{Future.get}:} antes de iniciar uma fase, a \textit{thread}
+    principal espera todas as tarefas da fase anterior, e o método também propaga as exceções das
+    tarefas~\cite[p.~54--55]{shimomura2026aula7}. É o padrão de ordenação de tarefas visto em
+    aula~\cite[p.~18]{shimomura2026aula6}.
+    \item \textbf{Sem \texttt{ForkJoinPool}:} o Fork/Join serve a problemas que se dividem
+    recursivamente~\cite[p.~3--6]{shimomura2026aula8}; nos nossos, as tarefas são conhecidas antes
+    da execução.
+\end{enumerate}
+
+% ------------------------------------------------------------------------ 2.1
+\subsection{Algoritmo 1: \texorpdfstring{$k$}{k}-means}\label{sec:kmeans}
+
+As três versões usam a mesma inicialização pelo $k$-means++ e o mesmo critério de parada: o laço termina quando o maior deslocamento de um centróide entre duas iterações é de no
+máximo $10^{-4}$, ou após 100 iterações. Um grupo que se torna vazio mantém o centróide anterior.
+
+\topico{Versão clássica (\texttt{kmeans-classico})}
+É sequencial. Em cada iteração, uma única passagem pelos pontos atribui cada um ao centróide mais
+próximo e acumula, por grupo, a soma das coordenadas e a contagem de pontos; os novos centróides são
+as somas divididas pelas contagens. Fazer as três operações na mesma passagem evita percorrer os
+dados três vezes~\cite[p.~5--9]{shimomura2026aula7}. O custo por iteração é $O(nkd)$.
+
+\topico{Versão paralela (\texttt{kmeans})}
+Segue a decomposição de Dhillon e Modha~\cite{dhillon2000data}, adaptada a \textit{threads}. Cada
+iteração tem quatro etapas:
+\begin{enumerate}
+    \item \textbf{Atribuição (paralela):} cada uma das $P$ tarefas rotula os pontos da sua faixa e
+    acumula somas e contagens por grupo em vetores exclusivos, sem trava nem operação atômica. É o
+    tratamento de dependências separáveis: a estrutura de acumulação é replicada em cada tarefa, e
+    as cópias são combinadas no fim~\cites[seç.~4.4]{mattson2004patterns}[p.~24]{shimomura2026aula6}.
+    \item \textbf{Barreira:} a \textit{thread} principal espera as $P$ tarefas.
+    \item \textbf{Redução (sequencial):} a \textit{thread} principal soma as $P$ cópias, sempre na
+    mesma ordem de faixas, e calcula os novos centróides, com custo $O(Pkd)$.
+    \item \textbf{Convergência (sequencial):} mede o maior deslocamento dos centróides, com custo
+    $O(kd)$.
+\end{enumerate}
+Os acumuladores são alocados dentro de cada tarefa, pela \textit{thread} que os usa, para que
+vetores de \textit{threads} diferentes não dividam a mesma linha de \textit{cache}, efeito chamado de
+falso compartilhamento (\textit{false sharing})~\cite[seç.~4.10]{pacheco2011introduction}.
+
+A inicialização também é paralela: as tarefas calculam, nas suas faixas, a distância de cada ponto
+ao centróide mais próximo, e o sorteio é feito pela \textit{thread} principal, na ordem dos pontos.
+Assim, os centróides iniciais são os da versão clássica para qualquer número de \textit{threads}; as
+$k$ rodadas continuam encadeadas~\cite{bahmani2012scalable}. O custo por iteração do laço principal
+é $O(nkd/P + Pkd)$.
+
+\topico{Versão paralela-S (\texttt{kmeans-paralelo-s})}
+Difere da anterior apenas na redução. No algoritmo de Dhillon e Modha, a combinação das somas
+parciais também é paralela, por uma operação coletiva de MPI~\cite{dhillon2000data}; em memória
+compartilhada, o análogo é repartir a redução entre as \textit{threads}, como na solução em duas
+fases de Pacheco para o problema de $n$ corpos~\cite[seç.~6.1.6]{pacheco2011introduction}. As
+contagens são somadas pela \textit{thread} principal, com custo $O(Pk)$. O vetor de somas é visto
+como $k \cdot d$ posições seguidas e dividido em $P$ fatias; cada tarefa, para as posições da sua
+fatia, soma os valores das $P$ faixas, na ordem $0, \dots, P-1$, divide pela contagem e escreve o
+novo centróide. As fatias não se sobrepõem e, portanto, não há necessidade de trava. Dividir em $k \cdot d$ posições, e
+não em $k$ grupos, distribui trabalho entre todas as \textit{threads} mesmo quando $k$ é pequeno. O custo por
+iteração passa a $O(nkd/P + Pk + kd)$. Nos nossos conjuntos, com $d = 2$ e $k$ igual a 8 ou 5, o
+vetor tem apenas 16 ou 10 posições, de modo que o custo da redução é pequeno em comparação com o da atribuição e não
+esperamos grande diferença entre as duas versões paralelas (Seção~\ref{sec:analise}).
+
+\topico{Determinismo e validação}
+A soma em ponto flutuante não é associativa, e o resultado de uma redução pode variar com a ordem das
+parcelas e, portanto, com o número de \textit{threads}~\cite[seç.~5.4]{pacheco2011introduction}.
+Somar sempre na mesma ordem de faixas torna o resultado repetível para um mesmo $P$. Num teste
+automatizado com o código atual, as três versões produziram os mesmos rótulos em todos os 264 casos,
+com conjuntos de 5 a 20 mil pontos, de 2 a 50 dimensões, $k$ de 1 a 8 e de 1 a 16 \textit{threads}. Em outros dados, um ponto quase equidistante de
+dois centróides poderia mudar de grupo.
+
+% ------------------------------------------------------------------------ 2.2
+\subsection{Algoritmo 2: DBSCAN}\label{sec:dbscan}
+
+\topico{Versão clássica (\texttt{dbscan-classico})}
+Segue o algoritmo de Ester et al.~\cite{ester1996density}. Os pontos são percorridos em ordem; para
+cada ponto ainda não visitado, uma consulta de vizinhança percorre o conjunto inteiro e devolve a
+lista de todos os vizinhos a até $\varepsilon$. Se a lista tem menos de $\mathit{minPts}$ pontos, o
+ponto é marcado provisoriamente como ruído; caso contrário, inicia um grupo, que cresce por uma fila
+de sementes: cada ponto da fila ainda não visitado tem sua vizinhança consultada e, se for de
+núcleo, seus vizinhos entram na fila. Um ponto marcado como ruído e alcançado por um grupo passa a
+ser de borda. Cada ponto é consultado uma vez, e o custo é $O(n^2 d)$. Uma borda alcançável por dois
+grupos fica com o primeiro que a alcança~\cite{schubert2017dbscan}.
+
+\topico{Formulação das versões paralelas}
+A fila de sementes é inerentemente sequencial. As duas versões paralelas usam outra formulação: um
+grupo é um componente conexo do grafo cujos vértices são os pontos de núcleo, com uma aresta entre
+dois núcleos a até $\varepsilon$ um do outro~\cite{patwary2012new}. Os componentes são encontrados
+com conjuntos disjuntos (\textit{union-find}): cada ponto começa como um conjunto próprio, e cada
+aresta une os conjuntos das suas extremidades. Grama et al. descrevem o mesmo esquema em paralelo:
+cada processo encontra uma floresta na sua parte do grafo, e as florestas são fundidas
+depois~\cite[seç.~10.6]{grama2003introduction}. Um ponto que não é de núcleo recebe o rótulo do
+primeiro núcleo, na ordem do conjunto, a até $\varepsilon$ dele; caso não haja núcleo a essa distância, o ponto é classificado como ruído.
+Como no algoritmo clássico, a escolha do grupo de uma borda depende da ordem, e as versões podem diferir apenas nesses pontos~\cite{schubert2017dbscan}.
+
+\topico{Versão paralela (\texttt{dbscan})}
+Tem três fases, separadas por barreiras:
+\begin{enumerate}
+    \item \textbf{Núcleos (paralela):} cada tarefa, para os pontos da sua faixa, conta os vizinhos no
+    conjunto inteiro e para ao atingir $\mathit{minPts}$.
+    \item \textbf{Uniões (paralela, com trava):} cada tarefa compara cada núcleo da sua faixa com os
+    núcleos de índice maior, no conjunto inteiro, e, para cada par a até $\varepsilon$, chama a
+    união, um método \texttt{synchronized} sobre todo o \textit{union-find}. Os cálculos de
+    distância são paralelos, mas as uniões formam uma seção crítica, executada por uma
+    \textit{thread} de cada vez~\cite[seç.~6.3.3]{mattson2004patterns}.
+    \item \textbf{Rótulos (sequencial):} a \textit{thread} principal numera os componentes e procura,
+    para cada ponto que não é de núcleo, um núcleo vizinho.
+\end{enumerate}
+
+\topico{Versão paralela-S (\texttt{dbscan-paralelo-s})}
+Inspirada no PDSDBSCAN-S de Patwary et al.~\cite{patwary2012new}, elimina a trava global e
+paraleliza a classificação das bordas. Tem quatro fases, separadas por barreiras:
+\begin{enumerate}
+    \item \textbf{Núcleos:} como na versão anterior. O cálculo de cada distância é abandonado assim
+    que a soma parcial passa de $\varepsilon^2$.
+    \item \textbf{Uniões locais:} cada tarefa une, num vetor de pais do \textit{union-find}, apenas
+    os pares de núcleos que estão os dois na sua faixa. Como cada tarefa altera apenas os pais da
+    própria faixa, não há sincronização. Os pares cujo segundo ponto está numa faixa seguinte são
+    guardados numa lista de arestas alocada pela própria tarefa. A fase separa, assim, as
+    dependências nas fronteiras do trabalho no interior de cada
+    faixa~\cite[p.~15]{shimomura2026aula6}.
+    \item \textbf{Fusão entre faixas:} o vetor de pais passa a ser atômico
+    (\texttt{AtomicIntegerArray}), e cada tarefa processa a sua lista de arestas. Para unir dois
+    conjuntos, a tarefa encontra as duas raízes e tenta fazer a de menor índice apontar para a de
+    maior com \textit{compare-and-set}, que altera o valor somente se ele ainda for o esperado; se outra
+    \textit{thread} mudou a raiz antes, a operação falha e a tarefa refaz a
+    busca~\cite[ap.~C.2]{mattson2004patterns}. Ligar sempre a raiz menor à maior impede ciclos, e
+    nenhuma \textit{thread} espera por uma trava.
+    \item \textbf{Rótulos:} a numeração dos componentes é sequencial, na ordem do conjunto, para que
+    os identificadores sejam estáveis; a classificação de bordas e ruído é paralela, por faixa.
+\end{enumerate}
+A Tabela~\ref{tab:compartilhamento} resume como cada dado é compartilhado entre as fases.
+
+\begin{table}[H]
+    \centering
+    \renewcommand{\arraystretch}{1.25}
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \caption{Compartilhamento de dados no \texttt{dbscan-paralelo-s}: em que fase cada dado é
+    escrito e lido, sua categoria segundo Mattson et al.~\cite[seç.~3.6]{mattson2004patterns} e
+    como os acessos são coordenados. \enquote{Por faixa}: cada tarefa escreve apenas nas posições da própria faixa.}
+    \label{tab:compartilhamento}
+    \begin{tabular}{lllll}
+        \toprule
+        Dado & Escrito em & Lido em & Categoria & Coordenação \\
+        \midrule
+        Coordenadas & --- & fases 1 a 4 & somente leitura & nenhuma \\
+        Marca de núcleo & fase 1, por faixa & fases 2 a 4 & efetivamente local & barreira \\
+        Pais locais & fase 2, por faixa & fase 3 & efetivamente local & barreira \\
+        Arestas entre faixas & fase 2, por faixa & fase 3 & efetivamente local & barreira \\
+        Pais atômicos & fase 3, todas as tarefas & fases 3 e 4 & leitura e escrita &
+        \textit{compare-and-set} \\
+        Rótulos dos núcleos & fase 4, \textit{thread} principal & fase 4 & somente leitura & ordem \\
+        Rótulos das bordas & fase 4, por faixa & saída & efetivamente local & barreira \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\topico{Limitações conhecidas}
+\begin{enumerate}
+    \item \textbf{Busca por força bruta:} sem índice espacial, as três versões têm custo
+    $O(n^2 d)$.
+    \item \textbf{Faixas de índices:} a partição segue a posição do ponto no arquivo, e não a região
+    do espaço, como faria uma decomposição
+    geométrica~\cites[p.~30--32]{shimomura2026aula6}[seç.~4.6]{mattson2004patterns}. Com os pontos
+    em ordem aleatória, a maior parte dos pares vizinhos cai em faixas diferentes e é tratada na fusão.
+    \item \textbf{Carga desigual:} nas uniões, cada faixa compara os seus pontos apenas com os de índice
+    maior. Com $P = 4$, a primeira faixa faz 7/16 das comparações e a última, 1/16 (proporções
+    deduzidas do código), e não há balanceamento dinâmico que compense a
+    diferença~\cite[p.~19--24]{shimomura2026aula7}.
+\end{enumerate}
+
+\topico{Validação}
+Num conjunto de teste de 425 pontos, as duas versões paralelas produziram, ponto a ponto, os mesmos
+grupos e o mesmo ruído que a clássica: o \texttt{dbscan} com 4 \textit{threads} e o
+\texttt{dbscan-paralelo-s} com 1, 2, 4, 8 e 16. Nos experimentos de escalabilidade, as três
+encontraram o mesmo número de grupos e de pontos de ruído em todos os tamanhos dos dois conjuntos.
+
+% ======================================================================== 3
+\section{Setup Experimental}\label{sec:setup}
+
+\subsection{Datasets Escolhidos}\label{sec:datasets}
+
+Os dois conjuntos são sintéticos, gerados pela função \texttt{make\_blobs} do
+scikit-learn~\cite{pedregosa2011scikit}, cujo uso a professora autorizou, com pontos em duas
+dimensões. Ambos são misturas de grupos gaussianos, mas com distribuições diferentes: mudam o número
+de grupos, a forma (covariância isotrópica ou anisotrópica) e a dispersão de cada grupo
+(Figura~\ref{fig:datasets}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{fig/datasets.png}
+    \caption{Os dois conjuntos com 150 mil pontos, coloridos pelo grupo de origem.}
+    \label{fig:datasets}
+\end{figure}
+
+\topico{Principais características}
+\begin{enumerate}
+    \item \textbf{dataset1:} oito grupos circulares (isotrópicos), todos com desvio-padrão 1,0. Os
+    grupos não são todos separados: um par quase coincide (centros a 0,75 de distância) e outro se
+    sobrepõe em parte (2,2).
+    \item \textbf{dataset2:} cinco grupos com desvios-padrão de 0,4 a 2,0, deformados por uma
+    transformação linear que os torna alongados e inclinados (anisotrópicos). Os grupos têm,
+    portanto, densidades diferentes, e a forma alongada se afasta dos grupos esféricos que o
+    $k$-means favorece.
+\end{enumerate}
+
+\topico{Geração e tamanhos}
+Cada conjunto foi gerado uma única vez, com 150 mil pontos divididos igualmente entre os grupos e
+gravados em ordem embaralhada. Para medir um tamanho $n$, o programa
+utiliza os $n$ primeiros pontos do arquivo. Assim, cada conjunto menor é uma amostra da mesma
+distribuição, e todo conjunto maior contém os menores. Medimos 8 tamanhos, de 10 mil a 150 mil
+pontos, com incrementos de 20 mil.
+
+\topico{Parâmetros}
+No $k$-means, $k$ é o número de grupos gerados: 8 no dataset1 e 5 no dataset2. No DBSCAN, mantivemos $\mathit{minPts} = 10$ e
+escolhemos $\varepsilon$ com 150 mil pontos: testamos uma grade de valores na implementação de
+referência do scikit-learn e selecionamos o valor que mais se aproximava do número de grupos gerados, com baixa proporção de ruído. Com $\varepsilon = 0{,}2$, o dataset1 tem 9 grupos e 0,9\% de ruído; com $\varepsilon =
+0{,}15$, o dataset2 tem 6 grupos e 0,4\% de ruído, os mesmos números que as nossas implementações
+encontram. Como $\varepsilon$ é fixo e os conjuntos menores têm menos pontos na mesma área, a
+densidade cai com $n$: com 10 mil pontos, o DBSCAN encontra 25 grupos e 17,5\% de ruído no dataset1
+e 12 grupos e 7,4\% de ruído no dataset2. O custo por comparação não muda, mas o resultado do
+agrupamento com poucos pontos é mais fragmentado.
+
+\topico{Dados complementares}
+Os dois conjuntos acima têm duas dimensões. Para as avaliações complementares da
+Seção~\ref{sec:analise}, usamos o mesmo gerador para criar conjuntos com 8 grupos e desvio-padrão
+1,0 em outras dimensões: 2 e 50 nas medidas de tempo e de 1 a 1000 nas medidas de qualidade. Nestas
+últimas, além da variante em que todas as dimensões carregam a estrutura dos grupos, há uma com
+duas dimensões informativas e as demais preenchidas com ruído uniforme, até 50 dimensões.
+
+\subsection{Linguagem e Configuração do Ambiente}\label{sec:ambiente}
+
+\begin{enumerate}
+    \item \textbf{Linguagem:} Java, executado na JVM HotSpot do Java 24.
+    \item \textbf{Máquina:} todos os testes rodaram na mesma máquina, com processador Intel Core
+    i7-10700F (8 núcleos físicos e 16 \textit{threads} lógicas), 64 GB de memória RAM e sistema operacional Windows 11.
+    \item \textbf{Memória da JVM:} os \textit{scripts} não fixam o limite de memória
+    (\texttt{-Xmx}); todas as
+    versões usam o limite padrão da JVM, de um quarto da memória física, o mesmo para todas, porque
+    rodam com o mesmo comando na mesma máquina.
+    \item \textbf{\textit{Threads}:} nos testes de escalabilidade, as versões paralelas usam um
+    \textit{pool} fixo de 4 \textit{threads}, abaixo dos 8 núcleos físicos, de modo que cada
+    \textit{thread} pode ocupar um núcleo, como recomenda Pacheco~\cite[seç.~2.6.4]{pacheco2011introduction}.
+    As versões clássicas usam apenas uma \textit{thread}. Na avaliação adicional, fixamos 150 mil pontos
+    e variamos o número de \textit{threads} entre 1, 2, 4, 8 e 16.
+    \item \textbf{Execuções:} o programa principal lê o arquivo e cria o objeto do \textit{pool}
+    antes de iniciar o cronômetro (\texttt{System.nanoTime}) e mede somente a chamada a
+    \texttt{run}. Cada execução é um processo novo da JVM, e o tempo medido inclui a compilação do
+    código pela JVM durante a execução e a partida das \textit{threads}, que ocorre na primeira
+    tarefa (Seção~\ref{sec:paralelas}), mas não a inicialização da JVM nem a leitura do arquivo.
+    Nenhum outro programa estava em uso durante os testes.
+    \item \textbf{Repetições e estatística:} cada configuração (versão, conjunto, tamanho e número
+    de \textit{threads}) foi executada 5 vezes; reportamos a mediana e mostramos o mínimo e o
+    máximo nas barras dos gráficos. Pacheco recomenda reportar o menor tempo, porque eventos
+    externos podem apenas tornar uma execução mais
+    lenta~\cite[seç.~2.6.4]{pacheco2011introduction}; preferimos a mediana, mais representativa de
+    uma execução típica. Em dois terços das configurações, a mediana fica até 5\% acima do mínimo;
+    em 9 das 96, passa de 10\% (máximo de 47\%).
+\end{enumerate}
+
+% ======================================================================== 4
+\section{Análise de Escalabilidade}\label{sec:analise}
+Comparamos o $k$-means com o DBSCAN em dois pares, as versões clássicas e as versões paralelas-S,
+nos dois conjuntos e nos 8 tamanhos. Cada ponto dos gráficos é a mediana de 5 execuções, e as barras
+vão do mínimo ao máximo. O eixo do tempo está em escala logarítmica, porque os tempos dos dois
+algoritmos diferem em quase três ordens de grandeza. Nessa escala, distâncias verticais iguais
+representam razões iguais entre os tempos.
+
+\subsection{Versões Clássicas}\label{sec:classicas}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{fig/dataset1_escalabilidade_classicos_log.png}
+    \caption{Tempo de execução conforme o tamanho, versões clássicas, no dataset1.}
+    \label{fig:classicos-d1}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{fig/dataset2_escalabilidade_classicos_log.png}
+    \caption{Tempo de execução conforme o tamanho, versões clássicas, no dataset2.}
+    \label{fig:classicos-d2}
+\end{figure}
+
+\begin{enumerate}
+    \item \textbf{Diferença entre os algoritmos:} o \texttt{kmeans-classico} vai de 34 ms a 927 ms
+    no dataset1 e de 20 ms a 219 ms no dataset2. O \texttt{dbscan-classico} vai de 0,86 s a
+    130,6 s e de 0,66 s a 141,7 s (Figuras~\ref{fig:classicos-d1} e~\ref{fig:classicos-d2}). A razão entre os dois cresce com o
+    tamanho: de 25 para 141 vezes no dataset1 e de 33 para 647 vezes no dataset2.
+    \item \textbf{Crescimento do DBSCAN:} o número de pontos cresce 15 vezes, e o tempo cresce 152
+    vezes no dataset1 e 216 no dataset2. Um crescimento quadrático daria $15^2 = 225$. O ajuste de
+    uma lei de potência $T \propto n^{a}$ a partir de 30 mil pontos dá $a = 2{,}0$ e
+    $a = 2{,}1$, de acordo com o custo $O(n^2 d)$ da busca sem
+    índice~\cite{schubert2017dbscan}. O ponto de 10 mil fica acima dessa tendência, sobretudo no
+    dataset1, e foi um dos que mais variaram entre as execuções.
+    \item \textbf{Crescimento do $k$-means:} o tempo cresce 27 e 11 vezes, e a curva não é
+    monótona: no dataset1, 90 mil pontos levam mais que 110 mil (595 ms contra 536 ms), e, no
+    dataset2, 50 mil levam mais que 70 mil (153 ms contra 111 ms). O custo total é o de uma
+    iteração, $O(nkd)$, multiplicado pelo número de iterações, que depende dos pontos de cada
+    tamanho. Essa é a explicação provável, mas o número de iterações não foi registrado.
+    \item \textbf{Efeito do conjunto:} o DBSCAN tem tempos próximos nos dois conjuntos, porque cada
+    consulta percorre todos os pontos, qualquer que seja a sua distribuição. O $k$-means é cerca de
+    quatro vezes mais lento no dataset1 com 150 mil pontos, que tem mais grupos (8 contra 5) e,
+    possivelmente, exige mais iterações.
+\end{enumerate}
+
+\FloatBarrier
+\subsection{Versões Paralelas}\label{sec:paralelas}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{fig/dataset1_escalabilidade_paralelos_log.png}
+    \caption{Tempo de execução conforme o tamanho, versões paralelas-S com 4 \textit{threads}, no dataset1.}
+    \label{fig:paralelos-d1}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{fig/dataset2_escalabilidade_paralelos_log.png}
+    \caption{Tempo de execução conforme o tamanho, versões paralelas-S com 4 \textit{threads}, no dataset2.}
+    \label{fig:paralelos-d2}
+\end{figure}
+
+\begin{enumerate}
+    \item \textbf{Tempos:} o \texttt{kmeans-paralelo-s} vai de 52 ms a 223 ms no dataset1 e de 48 ms
+    a 112 ms no dataset2. O \texttt{dbscan-paralelo-s} vai de 0,24 s a 22,2 s e de 0,23 s a 23,9 s
+    (Figuras~\ref{fig:paralelos-d1} e~\ref{fig:paralelos-d2}).
+    \item \textbf{Forma das curvas:} o DBSCAN continua próximo do quadrático ($a = 1{,}9$ a partir
+    de 30 mil pontos nos dois conjuntos). O $k$-means cresce apenas 4,3 e 2,3 vezes para 15 vezes
+    mais pontos, provavelmente porque um custo que não depende de $n$ tem grande peso nos tamanhos menores.
+    \item \textbf{Poucos pontos:} com 10 mil pontos, o $k$-means paralelo é mais lento que o
+    clássico (52 ms contra 34 ms no dataset1 e 48 ms contra 20 ms no dataset2), e o mesmo ocorre
+    com 30 mil no dataset2. O trabalho por tarefa é pequeno diante do custo de criar tarefas e de
+    esperar na barreira a cada iteração~\cites[p.~11, 16]{shimomura2026aula7}[seç.~5.1]{grama2003introduction}.
+    Além disso, o \textit{pool} do Java somente inicia as suas \textit{threads} quando recebe as
+    primeiras tarefas, e essa partida entra no tempo medido.
+    \item \textbf{Ganho conforme o tamanho:} o \textit{speedup} é a razão entre o tempo da versão
+    clássica e o da versão paralela com $p$ \textit{threads},
+    $S = T_{\text{clássica}} / T_p$~\cites[seç.~5.2]{grama2003introduction}[seç.~2.6.1]{pacheco2011introduction}.
+    A base é a versão clássica, e não a versão sequencial mais rápida que Grama et al. recomendam,
+    o que aumenta o \textit{speedup} do DBSCAN (item 5).
+    Com o tamanho, o do $k$-means sobe de 0,65 para 4,2 no dataset1 e de 0,42 para 2,0 no dataset2; o do DBSCAN, de 3,6
+    para 5,9 e de 2,9 para 5,9. O ganho cresce com $n$ porque a parte sequencial e o custo de
+    coordenação passam a ter peso menor~\cite[seç.~2.6.2]{pacheco2011introduction}. Dhillon e Modha
+    observaram o mesmo em memória distribuída: com 16 processadores, o \textit{speedup} foi de 6,22
+    para $2^{13}$ pontos e de 15,62 para $2^{21}$~\cite[p.~9]{dhillon2000data}.
+    \item \textbf{Acima de 4 no DBSCAN:} o \textit{speedup} de 5,9 com 4 \textit{threads} não se
+    deve apenas ao paralelismo, pois a versão paralela-S calcula menos distâncias que a clássica:
+    para de contar vizinhos ao atingir $\mathit{minPts}$, compara cada par de núcleos uma única vez
+    e interrompe o cálculo de uma distância assim que ela passa de $\varepsilon$. A
+    Seção~\ref{sec:complementos} mostra que essas diferenças não explicam todo o excesso.
+\end{enumerate}
+
+\FloatBarrier
+\subsection{Comparação e Discussão}\label{sec:discussao}
+
+\begin{enumerate}
+    
+    \item \textbf{Paralelismo e complexidade:} com 4 \textit{threads}, o DBSCAN ficou cerca de 6
+    vezes mais rápido, mas o \texttt{dbscan-paralelo-s} (22,2 s e 23,9 s) ainda é muito mais lento
+    que o $k$-means sequencial (0,93 s e 0,22 s). O paralelismo reduz o tempo por um fator
+    limitado e não altera a ordem de crescimento, que continua quadrática.
+    \item \textbf{Gargalo do $k$-means:} há pouco cálculo por ponto (2 dimensões e até 8
+    centróides) e uma barreira a cada iteração. As contagens, o teste de convergência e parte do
+    $k$-means++ são sequenciais, e, pela lei de Amdahl, o trecho sequencial limita o
+    \textit{speedup}~\cite[seç.~2.6.2]{pacheco2011introduction}.
+    \item \textbf{Gargalo do DBSCAN:} a busca de vizinhos por força bruta domina o tempo, e a carga
+    desigual da fase de uniões (Seção~\ref{sec:dbscan}) deixa \textit{threads} ociosas na barreira.
+    
+    \item \textbf{Tempo e qualidade:} o menor tempo não implica melhor agrupamento. No dataset2, de
+    grupos alongados, o DBSCAN reproduziu melhor os grupos de origem
+    (Seção~\ref{sec:complementos}), além de não exigir $k$ e de separar o ruído.
+\end{enumerate}
+
+\FloatBarrier
+\subsection{Avaliações Complementares}\label{sec:complementos}
+
+\topico{Tempo conforme o número de \textit{threads}}
+Com 150 mil pontos fixos, variamos o número de \textit{threads} de 1 a 16. Estas medidas
+formam uma série separada da dos gráficos por tamanho, e por isso os tempos de uma mesma
+configuração diferem um pouco entre as duas. Com $n$ fixo e o número de
+\textit{threads} variável, é uma medida de escalabilidade forte~\cite[seç.~2.6.3]{pacheco2011introduction}.
+Além do \textit{speedup} $S$, definido na Seção~\ref{sec:paralelas}, usamos a eficiência
+$E = S/p$~\cite[seç.~5.2]{grama2003introduction}. As
+Figuras~\ref{fig:speedup-kmeans-d1} a~\ref{fig:speedup-dbscan-d2} mostram o \textit{speedup} das versões paralelas.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{fig/dataset1_speedup_kmeans.png}
+    \caption{\textit{Speedup} do $k$-means no dataset1, com 150 mil pontos, em relação à versão clássica. Pontos: mediana de 5 execuções; barras: mínimo e máximo; linha tracejada: \textit{speedup} ideal.}
+    \label{fig:speedup-kmeans-d1}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{fig/dataset2_speedup_kmeans.png}
+    \caption{\textit{Speedup} do $k$-means no dataset2, com 150 mil pontos, em relação à versão clássica. Pontos: mediana de 5 execuções; barras: mínimo e máximo; linha tracejada: \textit{speedup} ideal.}
+    \label{fig:speedup-kmeans-d2}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{fig/dataset1_speedup_dbscan.png}
+    \caption{\textit{Speedup} do DBSCAN no dataset1, com 150 mil pontos, em relação à versão clássica. Pontos: mediana de 5 execuções; barras: mínimo e máximo; linha tracejada: \textit{speedup} ideal.}
+    \label{fig:speedup-dbscan-d1}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{fig/dataset2_speedup_dbscan.png}
+    \caption{\textit{Speedup} do DBSCAN no dataset2, com 150 mil pontos, em relação à versão clássica. Pontos: mediana de 5 execuções; barras: mínimo e máximo; linha tracejada: \textit{speedup} ideal.}
+    \label{fig:speedup-dbscan-d2}
+\end{figure}
+
+\begin{enumerate}
+    \item \textbf{$\boldsymbol{k}$-means:} no dataset1, o \textit{speedup} do
+    \texttt{kmeans-paralelo-s} chega a 4,3 com 4 \textit{threads} e a 5,3 com 16, quando a
+    eficiência cai para 0,33; acima de 8 \textit{threads}, número de núcleos físicos da máquina, o
+    ganho adicional é pequeno. No dataset2, fica em torno de 2: a versão clássica leva apenas 219 ms,
+    contra 943 ms no dataset1, e o custo de criar tarefas e esperar nas barreiras pesa mais
+    (Seção~\ref{sec:paralelas}). As duas versões paralelas têm desempenho próximo, como esperado para
+    um vetor de somas com 16 ou 10 posições.
+    \item \textbf{DBSCAN:} com 16 \textit{threads}, o \texttt{dbscan} chega a 7,3 no dataset1 e 6,1
+    no dataset2, e o \texttt{dbscan-paralelo-s}, a 15,3 e 14,4. Com 8 ou mais \textit{threads},
+    mesmo a versão com trava supera o $k$-means; com 4 \textit{threads} no dataset1, não (3,2 contra
+    4,6). A trava global serializa as uniões~\cite[seç.~6.3.3]{mattson2004patterns}, mas as duas
+    versões também diferem na classificação das bordas e no cálculo interrompido das distâncias, e
+    os experimentos não separam o peso de cada diferença.
+    \item \textbf{Valores acima do ideal:} o \texttt{dbscan-paralelo-s} tem eficiência maior que 1
+    com 2, 4 e 8 \textit{threads}, e o $k$-means, no dataset1, com 2 e 4. Um \textit{speedup}
+    superlinear pode surgir quando a versão paralela faz menos trabalho que a sequencial ou
+    aproveita melhor a \textit{cache}~\cite[seç.~5.2]{grama2003introduction}. A versão paralela-S do
+    DBSCAN de fato calcula menos distâncias (Seção~\ref{sec:paralelas}), mas com 1 \textit{thread} é
+    somente 1,05 e 1,23 vez mais rápida que a clássica. Não temos explicação verificada para o
+    restante, nem para o caso do $k$-means.
+    \item \textbf{Limitação das medidas com 1 \textit{thread}:} em várias versões, o tempo cai mais
+    que pela metade ao passar de 1 para 2 \textit{threads} (por exemplo, de 127,6 s para 40,1 s no
+    \texttt{dbscan-paralelo-s}, no dataset1), e algumas configurações com 1 ou 2 \textit{threads}
+    variaram muito entre as execuções. Não investigamos a causa e, por isso, usamos a versão
+    clássica como base.
+\end{enumerate}
+Não medimos o consumo de memória, a outra avaliação opcional citada no enunciado.
+
+\topico{Efeito do número de dimensões no tempo}
+Repetimos a medida por número de \textit{threads} com 2 e com 50 dimensões. O $k$-means usou 150
+mil pontos. O DBSCAN usou 25 mil, com $\varepsilon$ recalibrado, porque uma única execução
+sequencial com 50 dimensões e 150 mil pontos levou 22 minutos. Como os tamanhos diferem, comparamos
+cada algoritmo apenas consigo mesmo. Com 16 \textit{threads}:
+\begin{enumerate}
+    \item \textbf{\texttt{kmeans-paralelo-s}:} o \textit{speedup} passa de 4,6 (2 dimensões) para
+    6,1 (50 dimensões). O resultado é compatível com o maior volume de cálculo por ponto, que reduz
+    o peso relativo da coordenação.
+    \item \textbf{\texttt{dbscan-paralelo-s}:} passa de 10,1 para 38,0. Esse valor reúne dois
+    ganhos. Com 1 \textit{thread}, a versão já é 6,3 vezes mais rápida que a clássica (2,3 vezes
+    com 2 dimensões), e de 1 para 16 \textit{threads} o ganho é de mais 6,0 vezes (4,4 com 2
+    dimensões). A maior parte do aumento vem, portanto, da diferença de código. Uma explicação
+    compatível é que interromper a distância poupa mais operações quando há mais dimensões, o que
+    não medimos.
+\end{enumerate}
+
+\topico{Qualidade dos agrupamentos}
+Medimos a concordância com os grupos de origem pelo índice de Rand ajustado (ARI), que vale 1 para
+agrupamentos idênticos e fica próximo de 0 para uma atribuição ao acaso.
+\begin{enumerate}
+    \item \textbf{Conjuntos oficiais (150 mil pontos):} o ARI do $k$-means e o do DBSCAN foram,
+    respectivamente, 0,69 e 0,67 no dataset1 e 0,62 e 0,78 no dataset2. As três versões de cada
+    algoritmo coincidem até a quarta casa decimal. O DBSCAN se saiu melhor nos grupos alongados.
+    \item \textbf{Dimensões (30 mil pontos):} com todas as dimensões informativas, a qualidade
+    não piorou até 1000 dimensões: a partir de 4, o DBSCAN ficou acima de 0,96, e o $k$-means,
+    repetido com 5 sementes, entre 0,83 e 1,00, conforme a semente. Dimensões de ruído foram muito
+    mais prejudiciais: com 3 delas somadas às 2 informativas, a mediana do ARI do $k$-means caiu de
+    0,68 para 0,08, e o DBSCAN, que manteve 0,65, caiu para 0,16 com uma a mais.
+\end{enumerate}
+
+% ======================================================================== 5
+\FloatBarrier
+\section{Conclusões}\label{sec:conclusoes}
+
+\topico{Principais conclusões}
+\begin{enumerate}
+    \item \textbf{Desempenho:} o $k$-means foi o algoritmo mais rápido em todos os tamanhos e nos
+    dois conjuntos. Com 150 mil pontos, o DBSCAN levou de 99 a 647 vezes mais tempo, conforme o
+    conjunto e o par de versões.
+    \item \textbf{Escalabilidade com o volume de dados:} o $k$-means escalou melhor. O tempo do
+    DBSCAN cresceu quase com o quadrado do número de pontos, tanto na versão clássica quanto na
+    paralela, porque o paralelismo reduz o tempo sem alterar a ordem de crescimento.
+    \item \textbf{Escalabilidade com o número de \textit{threads}:} com 8 ou mais \textit{threads},
+    o DBSCAN aproveitou melhor os núcleos. Com 16, o \texttt{dbscan-paralelo-s} chegou a
+    \textit{speedup} de 15,3 e 14,4, e mesmo a versão com trava (7,3 e 6,1) superou o
+    \texttt{kmeans-paralelo-s} (5,3 e 2,0). Os valores da versão paralela-S incluem o menor número
+    de distâncias que ela calcula.
+    \item \textbf{Quando paralelizar:} o ganho depende do volume de trabalho. Com 10 mil pontos, o
+    $k$-means paralelo foi mais lento que o clássico; com 150 mil, foi 4,2 e 2,0 vezes mais rápido.
+    \item \textbf{Decisões de projeto:} no DBSCAN, a versão sem trava global teve 2,1 e 2,4 vezes o \textit{speedup} da versão com trava, resultado que reúne também outras diferenças entre as duas.
+    No $k$-means em duas dimensões, paralelizar a redução não trouxe ganho relevante.
+    \item \textbf{Escolha do algoritmo:} o mais rápido não é sempre o mais adequado. O $k$-means
+    exige $k$ e favorece grupos esféricos; o DBSCAN dispensa $k$, separa o ruído e reproduziu melhor
+    os grupos alongados, a um custo muito maior.
+\end{enumerate}
+
+\topico{Limitações}
+\begin{enumerate}
+    \item \textbf{Implementação:} o DBSCAN usa busca por força bruta e faixas de índices, e os dois
+    algoritmos têm balanceamento estático com uma tarefa por \textit{thread}.
+    \item \textbf{Dados:} os dois conjuntos oficiais são sintéticos, gaussianos e de duas dimensões.
+    \item \textbf{Medições:} cada execução usa uma JVM nova, de modo que a compilação durante a
+    execução e a partida das \textit{threads} entram no tempo; o limite de memória não foi fixado; o
+    número de iterações do $k$-means não foi registrado; e a memória não foi medida.
+    \item \textbf{Resultados sem explicação verificada:} os \textit{speedups} acima do número de
+    \textit{threads} e a queda de mais da metade no tempo ao passar de 1 para 2 \textit{threads}.
+\end{enumerate}
+
+\topico{Trabalhos futuros}
+\begin{enumerate}
+    \item \textbf{Índice espacial no DBSCAN:} uma grade de lado $\varepsilon$~\cite{gotz2015hpdbscan},
+    um grafo de células~\cite{wang2020theoretically} ou uma árvore
+    $k$-d~\cite{patwary2012new} evitariam comparar todos os pares de pontos. Uma partição por região
+    do espaço também reduziria as ligações entre faixas.
+    \item \textbf{Balanceamento de carga:} distribuir os pontos em blocos
+    cíclicos~\cite[seç.~6.1.7]{pacheco2011introduction} ou criar mais tarefas que
+    \textit{threads}~\cite[p.~22--24]{shimomura2026aula7} compensaria a carga desigual das uniões.
+    \item \textbf{$k$-means em maior escala:} a inicialização
+    $k$-means$\|$~\cite{bahmani2012scalable} reduz o número de passagens encadeadas, e os
+    mini-lotes~\cite{sculley2010webscale} trocam parte da qualidade por menor custo por iteração.
+    \item \textbf{Medições:} registrar as iterações e o tempo de cada fase, aquecer a JVM antes de
+    medir, medir a memória e examinar o uso de \textit{cache}, o que ajudaria a explicar os
+    resultados em aberto.
+    \item \textbf{Dados:} repetir a avaliação com conjuntos reais, de formas variadas e com mais
+    dimensões.
+\end{enumerate}
+
+\printbibliography[category=citado,title={Referências}]
+
+% ======================================================================== apêndice
+\section*{Apêndice A: Declaração de uso de inteligência artificial}
+
+Esta declaração atende à Portaria CNPq n\textsuperscript{o}~3.004, de 16 de novembro de 2026, e às
+instruções do trabalho.
+
+\textbf{Inteligência artificial generativa (art.~4\textsuperscript{o}).} Usamos modelos da família
+Claude (Anthropic), entre eles o Claude Sonnet~5.5 e o Claude Opus~5.5, por meio do Claude Code, em
+plano pago. As finalidades foram:
+\begin{itemize}[leftmargin=2.5em]
+    \item \textbf{pesquisa e revisão de literatura:} apoio à busca, à triagem e ao fichamento dos
+    artigos (pasta \texttt{docs/revisao-literatura});
+    \item \textbf{códigos auxiliares:} leitura e escrita de arquivos
+    (\texttt{DatasetReader.java} e \texttt{ResultWriter.java}), interface de linha de comando
+    (\texttt{Main.java}), \textit{scripts} de geração de dados, automação de testes, calibração,
+    avaliação e gráficos (pasta \texttt{scripts}) e animações da apresentação (pasta
+    \texttt{slides});
+    \item \textbf{revisão de erros:} apoio à localização de erros de execução, concorrência e
+    desempenho no código dos dois algoritmos (pacotes \texttt{kmeans} e \texttt{dbscan});
+    \item \textbf{análise, redação e revisão:} apoio à análise dos resultados, à redação e à revisão
+    deste relatório e à conferência dos números e das citações.
+\end{itemize}
+Os dados usados são sintéticos, e nenhum dado pessoal foi enviado a essas ferramentas. Não houve uso
+de planos gratuitos (art.~5\textsuperscript{o} e art.~6\textsuperscript{o},
+\S~2\textsuperscript{o}).
+
+\textbf{Inteligência artificial preditiva (art.~9\textsuperscript{o}).} O objeto deste trabalho são
+os algoritmos de agrupamento $k$-means e DBSCAN, em versões sequenciais e paralelas, aplicados a
+dados sintéticos, como descrevem as Seções~\ref{sec:algoritmos} a~\ref{sec:analise}. A implementação
+de DBSCAN do scikit-learn foi usada na calibração de $\varepsilon$.
+
+\textbf{Responsabilidade (art.~6\textsuperscript{o}).} Os autores revisaram e validaram todo o
+conteúdo produzido com apoio dessas ferramentas, inclusive números, citações e código, e respondem
+integralmente por ele.
+
+\end{document}

@@ -232,16 +232,15 @@ A revisão de literatura está em `docs/revisao-literatura/`.
 
 ## Declaração de uso de IA
 
-Usamos modelos da família Claude (Anthropic), entre eles o Claude Sonnet 5.5 e o
-Claude Opus 5.5, por meio do Claude Code, em plano pago, para:
+Usamos modelos da família Claude (Anthropic), entre eles o Claude Sonnet 5, o
+Claude Sonnet 5.5 e o Claude Opus 5.5, por meio do Claude Code, em plano pago,
+para:
 
-- **pesquisa e revisão de literatura:** `docs/revisao-literatura/`;
+- **pesquisa e revisão bibliográfica:** apoio à pesquisa e à revisão
+  bibliográfica (`docs/revisao-literatura/`);
 - **códigos auxiliares:** `DatasetReader.java`, `ResultWriter.java`, `Main.java`,
   `scripts/` e `slides/`;
-- **revisão de erros** de execução, concorrência e desempenho nos pacotes
-  `kmeans` e `dbscan`;
-- **análise, redação e revisão** do relatório, com conferência de números e
-  citações.
+- **revisão do relatório:** revisão ortográfica e de estilo.
 
 Os dados são sintéticos, e nenhum dado pessoal foi enviado. Não houve uso de
 planos gratuitos. Os autores revisaram o conteúdo e respondem integralmente por

@@ -206,7 +206,7 @@ As versões paralelas dos dois algoritmos compartilham cinco decisões:
 \end{enumerate}
 
 % ------------------------------------------------------------------------ 2.1
-\subsection{Algoritmo 1: \texorpdfstring{$k$}{k}-means}\label{sec:kmeans}
+\subsection{Algoritmo 1: \texorpdfstring{$k$}{k}-means (Responsáveis: Herik Daurizio Ricardo e Julia Yokoyama Massaki)}\label{sec:kmeans}
 
 As três versões usam a mesma inicialização pelo $k$-means++ e o mesmo critério de parada: o laço termina quando o maior deslocamento de um centróide entre duas iterações é de no
 máximo $10^{-4}$, ou após 100 iterações. Um grupo que se torna vazio mantém o centróide anterior.
@@ -264,7 +264,7 @@ com conjuntos de 5 a 20 mil pontos, de 2 a 50 dimensões, $k$ de 1 a 8 e de 1 a 
 dois centróides poderia mudar de grupo.
 
 % ------------------------------------------------------------------------ 2.2
-\subsection{Algoritmo 2: DBSCAN}\label{sec:dbscan}
+\subsection{Algoritmo 2: DBSCAN (Responsáveis: Adriano Lúcio Uchôa Brandão e Sofia Gutschow Casal)}\label{sec:dbscan}
 
 \topico{Versão clássica (\texttt{dbscan-classico})}
 Segue o algoritmo de Ester et al.~\cite{ester1996density}. Os pontos são percorridos em ordem; para
@@ -457,8 +457,8 @@ duas dimensões informativas e as demais preenchidas com ruído uniforme, até 5
     máximo nas barras dos gráficos. Pacheco recomenda reportar o menor tempo, porque eventos
     externos podem apenas tornar uma execução mais
     lenta~\cite[seç.~2.6.4]{pacheco2011introduction}; preferimos a mediana, mais representativa de
-    uma execução típica. Em dois terços das configurações, a mediana fica até 5\% acima do mínimo;
-    em 9 das 96, passa de 10\% (máximo de 47\%).
+    uma execução típica. Em dois terços das configurações, o mínimo fica até 5\% abaixo da
+    mediana; em 9 das 96, mais de 10\% abaixo (no máximo, 47\%).
 \end{enumerate}
 
 % ======================================================================== 4
@@ -784,20 +784,17 @@ Esta declaração atende à Portaria CNPq n\textsuperscript{o}~3.004, de 16 de n
 instruções do trabalho.
 
 \textbf{Inteligência artificial generativa (art.~4\textsuperscript{o}).} Usamos modelos da família
-Claude (Anthropic), entre eles o Claude Sonnet~5.5 e o Claude Opus~5.5, por meio do Claude Code, em
-plano pago. As finalidades foram:
+Claude (Anthropic), entre eles o Claude Sonnet~5, o Claude Sonnet~5.5 e o Claude Opus~5.5, por meio
+do Claude Code, em plano pago. As finalidades foram:
 \begin{itemize}[leftmargin=2.5em]
-    \item \textbf{pesquisa e revisão de literatura:} apoio à busca, à triagem e ao fichamento dos
-    artigos (pasta \texttt{docs/revisao-literatura});
+    \item \textbf{pesquisa e revisão bibliográfica:} apoio à pesquisa e à revisão bibliográfica
+    (pasta \texttt{docs/revisao-literatura});
     \item \textbf{códigos auxiliares:} leitura e escrita de arquivos
     (\texttt{DatasetReader.java} e \texttt{ResultWriter.java}), interface de linha de comando
     (\texttt{Main.java}), \textit{scripts} de geração de dados, automação de testes, calibração,
     avaliação e gráficos (pasta \texttt{scripts}) e animações da apresentação (pasta
     \texttt{slides});
-    \item \textbf{revisão de erros:} apoio à localização de erros de execução, concorrência e
-    desempenho no código dos dois algoritmos (pacotes \texttt{kmeans} e \texttt{dbscan});
-    \item \textbf{análise, redação e revisão:} apoio à análise dos resultados, à redação e à revisão
-    deste relatório e à conferência dos números e das citações.
+    \item \textbf{revisão do relatório:} revisão ortográfica e de estilo deste relatório.
 \end{itemize}
 Os dados usados são sintéticos, e nenhum dado pessoal foi enviado a essas ferramentas. Não houve uso
 de planos gratuitos (art.~5\textsuperscript{o} e art.~6\textsuperscript{o},

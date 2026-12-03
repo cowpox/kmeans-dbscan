@@ -617,8 +617,8 @@ $E = S/p$~\cite[seç.~5.2]{grama2003introduction}. A Figura~\ref{fig:speedup} mo
     superlinear pode surgir quando a versão paralela faz menos trabalho que a sequencial ou
     aproveita melhor a \textit{cache}~\cite[seç.~5.2]{grama2003introduction}. A versão paralela-S do
     DBSCAN de fato calcula menos distâncias (Seção~\ref{sec:paralelas}), mas com 1 \textit{thread} é
-    somente 1,05 e 1,23 vez mais rápida que a clássica. Não temos explicação verificada para o
-    restante, nem para o caso do $k$-means.
+    somente 1,05 e 1,23 vez mais rápida que a clássica. O restante do ganho, assim como o do
+    $k$-means, ficou sem explicação.
     \item \textbf{Limitação das medidas com 1 \textit{thread}:} em várias versões, o tempo cai mais
     que pela metade ao passar de 1 para 2 \textit{threads} (por exemplo, de 127,6 s para 40,1 s no
     \texttt{dbscan-paralelo-s}, no dataset1), e algumas configurações com 1 ou 2 \textit{threads}
@@ -635,14 +635,14 @@ sequencial com 50 dimensões e 150 mil pontos levou 22 minutos. Como os tamanhos
 cada algoritmo apenas consigo mesmo. Com 16 \textit{threads}:
 \begin{enumerate}
     \item \textbf{\texttt{kmeans-paralelo-s}:} o \textit{speedup} passa de 4,6 (2 dimensões) para
-    6,1 (50 dimensões). O resultado é compatível com o maior volume de cálculo por ponto, que reduz
-    o peso relativo da coordenação.
+    6,1 (50 dimensões). Com 50 dimensões há mais cálculo por ponto, e a coordenação entre as
+    \textit{threads} passa a pesar menos no tempo total.
     \item \textbf{\texttt{dbscan-paralelo-s}:} passa de 10,1 para 38,0. Esse valor reúne dois
     ganhos. Com 1 \textit{thread}, a versão já é 6,3 vezes mais rápida que a clássica (2,3 vezes
     com 2 dimensões), e de 1 para 16 \textit{threads} o ganho é de mais 6,0 vezes (4,4 com 2
-    dimensões). A maior parte do aumento vem, portanto, da diferença de código. Uma explicação
-    compatível é que interromper a distância poupa mais operações quando há mais dimensões, o que
-    não medimos.
+    dimensões). A maior parte do aumento vem, portanto, da diferença de código. Nossa suspeita é
+    a interrupção do cálculo da distância, que deve poupar mais operações quando há mais
+    dimensões, mas não chegamos a contar essas operações.
 \end{enumerate}
 
 \topico{Efeito do falso compartilhamento no $\boldsymbol{k}$-means}
@@ -674,8 +674,8 @@ não tem acumuladores por faixa, como controle:
     \item \textbf{Efeito do número de dimensões:} entre 2 e 8 \textit{threads}, o ganho médio de
     \textit{speedup} do \texttt{kmeans} foi de 1,34 com 2 dimensões e de 0,24 com 50. Com 50
     dimensões, o vetor de somas de um grupo ocupa 400 bytes, várias linhas de \textit{cache}, e as
-    linhas divididas entre \textit{threads} são uma fração pequena do total. O resultado é
-    compatível com o falso compartilhamento como causa da lentidão da primeira versão.
+    linhas divididas entre \textit{threads} são uma fração pequena do total. Um ganho tão maior com
+    vetores pequenos reforça que o falso compartilhamento era a causa da lentidão da primeira versão.
 \end{enumerate}
 
 \topico{Qualidade dos agrupamentos}
@@ -752,7 +752,7 @@ também caiu.
     \item \textbf{Medições:} cada execução usa uma JVM nova, de modo que a compilação durante a
     execução e a partida das \textit{threads} entram no tempo; o limite de memória não foi fixado; o
     número de iterações do $k$-means não foi registrado; e a memória não foi medida.
-    \item \textbf{Resultados sem explicação verificada:} os \textit{speedups} acima do número de
+    \item \textbf{Resultados em aberto:} os \textit{speedups} acima do número de
     \textit{threads} e a queda de mais da metade no tempo ao passar de 1 para 2 \textit{threads}.
 \end{enumerate}
 

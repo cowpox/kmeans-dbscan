@@ -11,7 +11,7 @@ slides:
     subtitulo: "Duas definições de grupo, dois custos, duas formas de dividir o trabalho"
     curso: "Ciência de Dados e Inteligência Artificial"
     disciplina: "Computação Escalável"
-    professor: "Larissa C. Shimomura"
+    professora: "Larissa C. Shimomura"
     alunos:
       - "Adriano Lúcio Uchôa Brandão"
       - "Herik Daurizio Ricardo"
@@ -22,22 +22,33 @@ slides:
       DBSCAN. Cerca de 5 minutos por pessoa. Código em github.com/cowpox/kmeans-dbscan.
 
   # ------------------------------------------------------------------ Problema
-  - tipo: kpis
+
+  - tipo: diagrama
     estilo: arrojado
     secao: Problema
     titulo: "Com 16 threads, o DBSCAN ainda não alcança o **k-means sequencial**"
-    subtitulo: "dataset1, 150 mil pontos"
-    itens:
-      - {valor: "134 s", rotulo: "dbscan-classico", detalhe: "1 thread", alerta: true}
-      - {valor: "8,8 s", rotulo: "dbscan-paralelo-s", detalhe: "16 threads: 15× mais rápido"}
-      - {valor: "0,9 s", rotulo: "kmeans-classico", detalhe: "1 thread"}
-    nota: "Quanto cada algoritmo ganha ao paralelizar, e por quê?"
+    subtitulo: "dataset1, 150 mil pontos; barras em escala"
+    formas:
+      - {forma: texto, x: 0, y: 0.25, w: 3.0, h: 0.75, texto: ["**dbscan-classico**", "1 thread"], alinhar: direita, tamanho: 15, texto_marcado: texto}
+      - {forma: ret, x: 3.25, y: 0.3, w: 7.2, h: 0.65, cor: alerta}
+      - {forma: texto, x: 10.6, y: 0.25, w: 1.5, h: 0.75, texto: "134 s", negrito: true, alinhar: esquerda, tamanho: 28, texto_cor: alerta}
+      - {forma: texto, x: 0, y: 1.3, w: 3.0, h: 0.75, texto: ["**dbscan-paralelo-s**", "16 threads"], alinhar: direita, tamanho: 15, texto_marcado: texto}
+      - {forma: ret, x: 3.25, y: 1.35, w: 0.47, h: 0.65, cor: alerta}
+      - {forma: texto, x: 3.87, y: 1.3, w: 1.6, h: 0.75, texto: "8,8 s", negrito: true, alinhar: esquerda, tamanho: 28, texto_cor: alerta}
+      - {forma: texto, x: 5.4, y: 1.3, w: 4.5, h: 0.75, texto: "15× mais rápido que o clássico", alinhar: esquerda, tamanho: 15, texto_cor: suave}
+      - {forma: texto, x: 0, y: 2.35, w: 3.0, h: 0.75, texto: ["**kmeans-classico**", "1 thread"], alinhar: direita, tamanho: 15, texto_marcado: texto}
+      - {forma: ret, x: 3.25, y: 2.4, w: 0.05, h: 0.65, cor: destaque}
+      - {forma: texto, x: 3.45, y: 2.35, w: 1.6, h: 0.75, texto: "0,9 s", negrito: true, alinhar: esquerda, tamanho: 28, texto_cor: destaque}
+      - {forma: texto, x: 5.0, y: 2.35, w: 5.5, h: 0.75, texto: "sem nenhuma thread a mais", alinhar: esquerda, tamanho: 15, texto_cor: suave}
+    nota: "Quanto cada algoritmo ganha ao paralelizar, e **por quê**?"
+    nota_y: 3.5
     notas: >
       Abrir com a pergunta. O DBSCAN paralelo ficou 15 vezes mais rápido que o clássico e mesmo
-      assim leva quase 10 vezes o tempo do k-means sem nenhuma thread. Ao longo da apresentação:
-      de onde vem essa diferença, como dividimos o trabalho em cada algoritmo e o que os números
-      mostram. Os três tempos são da série por número de threads (speedup_agregado.csv); na série
-      por tamanho, o dbscan-classico leva 130,6 s.
+      assim leva quase 10 vezes o tempo do k-means sem nenhuma thread a mais. Ao longo da
+      apresentação: de onde vem essa diferença, como dividimos o trabalho em cada algoritmo e o que
+      os números mostram. Os três tempos são da série por número de threads (134,4 s, 8,8 s e
+      0,94 s); na série por tamanho, o dbscan-classico leva 130,6 s. As barras estão em escala: a
+      do k-means quase não aparece.
 
   - tipo: comparacao
     secao: Problema
@@ -89,9 +100,13 @@ slides:
       - ["Clássica", "sequencial", "sequencial, fila de sementes"]
       - ["Paralela", "atribuição paralela, redução sequencial", "union-find com **synchronized**"]
       - ["Paralela-S", "atribuição e redução paralelas", "uniões locais e fusão com **CAS**"]
-    nota: "Todas recebem o mesmo ExecutorService com pool fixo de P threads."
+    nota: "Validação: as paralelas reproduzem as clássicas. k-means: mesmos rótulos em **264 casos**; DBSCAN: mesmos grupos e ruído."
     notas: >
-      Todas implementam ClusteringAlgorithm.run e gravam a mesma saída. Decisões comuns às
+      Todas implementam ClusteringAlgorithm.run, recebem o mesmo ExecutorService e gravam a mesma
+      saída. Validação: no k-means, as três versões deram os mesmos rótulos em 264 casos (5 a 20 mil
+      pontos, 2 a 50 dimensões, k de 1 a 8, 1 a 16 threads). No DBSCAN, as paralelas deram, ponto a
+      ponto, os mesmos grupos e o mesmo ruído que a clássica num teste de 425 pontos, e o mesmo número
+      de grupos e de pontos de ruído em todos os tamanhos dos experimentos. Decisões comuns às
       paralelas: decomposição de dados em P faixas contíguas, balanceamento estático em blocos,
       pool fixo no padrão mestre-escravo e barreira com Future.get entre fases. Não usamos
       ForkJoinPool porque o problema não se divide recursivamente: as tarefas são conhecidas antes.
@@ -131,6 +146,7 @@ slides:
       Fork/Join porque o problema não se divide recursivamente.
 
   # ------------------------------------------------------------------ k-means
+
   - tipo: secao
     numero: "01"
     titulo: "k-means paralelo"
@@ -145,26 +161,10 @@ slides:
     notas: >
       Execução inteira do kmeans-classico num conjunto pequeno. Passos: k-means++ escolhe os centróides; cada ponto vai para o centróide mais próximo; cada centróide vira a média dos seus pontos; repete até o deslocamento ser desprezível. Atribuir, somar e contar na mesma passagem evita percorrer os dados três vezes. O passo caro, a atribuição, aplica a mesma operação a cada ponto, sem dependência entre pontos: é isso que vamos dividir. Animações feitas pelo Herik.
 
-  - tipo: fluxo
-    secao: k-means
-    titulo: "Cada iteração: **decomposição de dados** e acumulação replicada"
-    etapas:
-      - {titulo: "Atribuição", texto: "P tarefas rotulam a sua faixa e acumulam somas próprias", destaque: true}
-      - {titulo: "Barreira", texto: "Future.get espera as P tarefas"}
-      - {titulo: "Redução", texto: "soma as P cópias, sempre na mesma ordem"}
-      - {titulo: "Convergência", texto: "maior deslocamento ≤ 10⁻⁴ ou 100 iterações"}
-    nota: "Acumuladores exclusivos por tarefa: nenhuma trava na etapa paralela (Mattson, seç. 4.4)."
-    notas: >
-      A mesma operação, distância aos centróides, é aplicada a cada ponto: é decomposição de
-      dados. Cada tarefa acumula somas e contagens em vetores só dela, a dependência separável de
-      Mattson, e a thread principal combina no fim. Somar sempre na mesma ordem de faixas torna o
-      resultado repetível: num teste com 264 casos, as três versões deram os mesmos rótulos. O
-      k-means++ também é paralelo na parte das distâncias.
-
   - tipo: video
     secao: k-means
     titulo: "Cada thread recebe uma **faixa de índices**"
-    subtitulo: "kmeans, 2 threads"
+    subtitulo: "decomposição de dados; kmeans com 2 threads"
     video: ../slides/saida/KP/01_faixas_1.mp4
     notas: >
       Decomposição de dados: T1 fica com a primeira metade dos índices, T2 com a outra. Como os pontos estão em ordem embaralhada, cada faixa tem pontos de todos os grupos.
@@ -172,7 +172,7 @@ slides:
   - tipo: video
     secao: k-means
     titulo: "Cada thread recebe uma **faixa de índices**"
-    subtitulo: "kmeans, 2 threads"
+    subtitulo: "decomposição de dados; kmeans com 2 threads"
     video: ../slides/saida/KP/01_faixas_2.mp4
     notas: >
       (continuação, trecho 2 de 3) Clique para o próximo balão.
@@ -180,7 +180,7 @@ slides:
   - tipo: video
     secao: k-means
     titulo: "Cada thread recebe uma **faixa de índices**"
-    subtitulo: "kmeans, 2 threads"
+    subtitulo: "decomposição de dados; kmeans com 2 threads"
     video: ../slides/saida/KP/01_faixas_3.mp4
     notas: >
       (continuação, trecho 3 de 3) Clique para o próximo balão.
@@ -188,6 +188,7 @@ slides:
   - tipo: video
     secao: k-means
     titulo: "Cada thread atribui os seus pontos e **acumula somas próprias**"
+    subtitulo: "acumulação replicada: nenhuma trava na etapa paralela"
     video: ../slides/saida/KP/03_atribuicao_paralela_1.mp4
     notas: >
       As duas threads trabalham ao mesmo tempo. Cada uma conta e soma só os seus pontos, em acumuladores exclusivos: acumulação replicada (Mattson, seção 4.4), sem trava.
@@ -195,6 +196,7 @@ slides:
   - tipo: video
     secao: k-means
     titulo: "Cada thread atribui os seus pontos e **acumula somas próprias**"
+    subtitulo: "acumulação replicada: nenhuma trava na etapa paralela"
     video: ../slides/saida/KP/03_atribuicao_paralela_2.mp4
     notas: >
       (continuação, trecho 2 de 2) Clique para o próximo balão.
@@ -202,6 +204,7 @@ slides:
   - tipo: video
     secao: k-means
     titulo: "A **barreira**: a junção só começa quando as duas terminam"
+    subtitulo: "ordenação de tarefas: Future.get espera as P tarefas"
     video: ../slides/saida/KP/04_barreira.mp4
     notas: >
       Future.get: a thread principal espera as P tarefas. É o padrão de ordenação de tarefas da aula 6.
@@ -212,7 +215,7 @@ slides:
     subtitulo: "kmeans: redução sequencial, O(P·k·d)"
     video: ../slides/saida/KP/05_juncao_1.mp4
     notas: >
-      A thread principal soma as cópias sempre na mesma ordem de faixas, o que deixa o resultado repetível: num teste com 264 casos, as três versões deram os mesmos rótulos.
+      A thread principal soma as cópias sempre na mesma ordem de faixas, o que deixa o resultado repetível: num teste com 264 casos, as três versões deram os mesmos rótulos. Custo por iteração: O(nkd/P + Pkd); a redução, o teste de convergência e parte do k-means++ são sequenciais.
 
   - tipo: video
     secao: k-means
@@ -246,13 +249,83 @@ slides:
     notas: >
       (continuação, trecho 3 de 3) Clique para o próximo balão.
 
-  - tipo: video
+  - tipo: diagrama
     secao: k-means
-    titulo: "Com 4 threads, cada uma atribui **um quarto** dos pontos"
-    subtitulo: "passos simulados, não tempo real"
-    video: ../slides/saida/KP/08_comparacao_threads.mp4
+    titulo: "O bug do k-means: **falso compartilhamento** de linha de cache"
+    subtitulo: "k = 8, d = 2: o vetor de somas de um grupo ocupa 16 bytes"
+    formas:
+      # painel esquerdo: antes
+      - {forma: texto, x: 0, y: 0, w: 5.8, h: 0.4, texto: "1ª versão: acumuladores alocados pela thread principal", negrito: true, alinhar: esquerda, tamanho: 15}
+      - {forma: ret_arred, x: 0.1, y: 0.6, w: 1.25, h: 0.55, cor: "00753B", texto: "núcleo 1", texto_cor: branco, tamanho: 13}
+      - {forma: ret_arred, x: 1.5, y: 0.6, w: 1.25, h: 0.55, cor: "9358C4", texto: "núcleo 2", texto_cor: branco, tamanho: 13}
+      - {forma: ret_arred, x: 2.9, y: 0.6, w: 1.25, h: 0.55, cor: "AC591B", texto: "núcleo 3", texto_cor: branco, tamanho: 13}
+      - {forma: ret_arred, x: 4.3, y: 0.6, w: 1.25, h: 0.55, cor: "2F7FD0", texto: "núcleo 4", texto_cor: branco, tamanho: 13}
+      - {forma: seta, x: 0.725, y: 1.2, x2: 0.725, y2: 1.85, cor: "00753B"}
+      - {forma: seta, x: 2.125, y: 1.2, x2: 2.125, y2: 1.85, cor: "9358C4"}
+      - {forma: seta, x: 3.525, y: 1.2, x2: 3.525, y2: 1.85, cor: "AC591B"}
+      - {forma: seta, x: 4.925, y: 1.2, x2: 4.925, y2: 1.85, cor: "2F7FD0"}
+      - {forma: ret, x: 0.025, y: 1.9, w: 1.4, h: 0.6, cor: "00753B", borda: branco, texto: "16 B", texto_cor: branco, tamanho: 13}
+      - {forma: ret, x: 1.425, y: 1.9, w: 1.4, h: 0.6, cor: "9358C4", borda: branco, texto: "16 B", texto_cor: branco, tamanho: 13}
+      - {forma: ret, x: 2.825, y: 1.9, w: 1.4, h: 0.6, cor: "AC591B", borda: branco, texto: "16 B", texto_cor: branco, tamanho: 13}
+      - {forma: ret, x: 4.225, y: 1.9, w: 1.4, h: 0.6, cor: "2F7FD0", borda: branco, texto: "16 B", texto_cor: branco, tamanho: 13}
+      - {forma: ret, x: 0.0, y: 1.85, w: 5.65, h: 0.7, cor: nenhuma, borda: texto, espessura: 2.5}
+      - {forma: texto, x: 0, y: 2.6, w: 5.65, h: 0.35, texto: "uma linha de cache de 64 bytes", tamanho: 13, texto_cor: suave}
+      - {forma: texto, x: 0, y: 2.95, w: 5.65, h: 0.65, texto: "cada escrita **invalida a linha** nos outros três núcleos", tamanho: 15, texto_cor: alerta, texto_marcado: alerta}
+      # divisória
+      - {forma: linha, x: 6.05, y: 0.1, x2: 6.05, y2: 3.6, cor: linha, espessura: 1.5}
+      # painel direito: depois
+      - {forma: texto, x: 6.4, y: 0, w: 5.7, h: 0.4, texto: "Correção: alocados dentro de cada tarefa", negrito: true, alinhar: esquerda, tamanho: 15}
+      - {forma: ret_arred, x: 6.5, y: 0.6, w: 1.25, h: 0.55, cor: "00753B", texto: "núcleo 1", texto_cor: branco, tamanho: 13}
+      - {forma: ret_arred, x: 7.9, y: 0.6, w: 1.25, h: 0.55, cor: "9358C4", texto: "núcleo 2", texto_cor: branco, tamanho: 13}
+      - {forma: ret_arred, x: 9.3, y: 0.6, w: 1.25, h: 0.55, cor: "AC591B", texto: "núcleo 3", texto_cor: branco, tamanho: 13}
+      - {forma: ret_arred, x: 10.7, y: 0.6, w: 1.25, h: 0.55, cor: "2F7FD0", texto: "núcleo 4", texto_cor: branco, tamanho: 13}
+      - {forma: seta, x: 7.125, y: 1.2, x2: 7.125, y2: 1.85, cor: "00753B"}
+      - {forma: seta, x: 8.525, y: 1.2, x2: 8.525, y2: 1.85, cor: "9358C4"}
+      - {forma: seta, x: 9.925, y: 1.2, x2: 9.925, y2: 1.85, cor: "AC591B"}
+      - {forma: seta, x: 11.325, y: 1.2, x2: 11.325, y2: 1.85, cor: "2F7FD0"}
+      - {forma: ret, x: 6.5, y: 1.85, w: 1.25, h: 0.7, cor: "00753B", borda: texto, espessura: 2.5, texto: "linha só de T1", texto_cor: branco, tamanho: 12}
+      - {forma: ret, x: 7.9, y: 1.85, w: 1.25, h: 0.7, cor: "9358C4", borda: texto, espessura: 2.5, texto: "linha só de T2", texto_cor: branco, tamanho: 12}
+      - {forma: ret, x: 9.3, y: 1.85, w: 1.25, h: 0.7, cor: "AC591B", borda: texto, espessura: 2.5, texto: "linha só de T3", texto_cor: branco, tamanho: 12}
+      - {forma: ret, x: 10.7, y: 1.85, w: 1.25, h: 0.7, cor: "2F7FD0", borda: texto, espessura: 2.5, texto: "linha só de T4", texto_cor: branco, tamanho: 12}
+      - {forma: texto, x: 6.4, y: 2.6, w: 5.7, h: 0.35, texto: "cada thread aloca na sua própria região de memória", tamanho: 13, texto_cor: suave}
+      - {forma: texto, x: 6.4, y: 2.95, w: 5.7, h: 0.65, texto: "cada núcleo escreve **sem invalidar** os outros", tamanho: 15, texto_marcado: destaque}
+    nota: "Não há dado compartilhado de verdade: cada thread só escreve no **seu** acumulador. O que se divide é a linha."
+    nota_y: 3.85
     notas: >
-      Contagem de passos da animação: 900 com 1 thread, 450 com 2, 228 com 4. É o caso ideal; nos resultados vamos ver o que a barreira e a parte sequencial fazem com esse ganho na prática.
+      Este foi um bug real, apontado pelo Herik. Na primeira versão, a thread principal alocava
+      todos os acumuladores de uma vez, antes de submeter as tarefas. Vetores pequenos alocados em
+      sequência ficam vizinhos na memória: com 16 bytes por grupo, vários cabem numa linha de 64
+      bytes. Cada thread escreve só no próprio vetor, mas o protocolo de coerência trabalha com a
+      linha inteira, então cada escrita invalida a cópia da linha nos outros núcleos. É o falso
+      compartilhamento de Pacheco, seção 4.10, ligado à hierarquia de memória das aulas. A
+      correção foi mover a alocação para dentro de cada tarefa. O desenho é esquemático: a JVM
+      decide o endereço exato.
+
+  - tipo: grafico
+    secao: k-means
+    titulo: "Corrigir o **falso compartilhamento** cortou 37% do tempo"
+    subtitulo: "kmeans com 4 threads, dataset1: tempo (ms) antes e depois da correção"
+    grafico:
+      tipo: colunas
+      categorias: ["10k", "30k", "50k", "70k", "90k", "110k", "130k", "150k"]
+      series:
+        Acumuladores na thread principal: [56, 75, 106, 121, 239, 227, 312, 346]
+        Acumuladores em cada tarefa: [58, 64, 90, 104, 167, 153, 206, 218]
+      series_estilo:
+        Acumuladores na thread principal: {cor: "9AA39E"}
+        Acumuladores em cada tarefa: {cor: "00753B"}
+      formato: "0"
+    insight:
+      valor: "2,8 → 4,6"
+      texto: "speedup do **kmeans** com 150 mil pontos e 4 threads"
+    fonte: "results/experimento_01 e experimento_01-v2; controle: kmeans-classico variou ≤ 10%"
+    notas: >
+      Na primeira versão a thread principal alocava todos os acumuladores em sequência. Com k = 8 e
+      d = 2, o vetor de somas de um grupo tem 16 bytes: vários cabem numa linha de cache de 64
+      bytes, e cada escrita invalidava a linha nos outros núcleos. Alocando dentro de cada tarefa, o
+      tempo caiu 37%. O kmeans-classico, sem acumuladores por faixa, serviu de controle entre os
+      dias de medição. Com 50 dimensões o ganho médio de speedup foi de só 0,24, contra 1,34 com 2:
+      vetores grandes dividem uma fração pequena de linhas. Isso reforça a causa.
 
   - tipo: secao
     numero: "02"
@@ -453,6 +526,7 @@ slides:
     secao: DBSCAN
     titulo: "Nas uniões, a **1ª faixa** faz 7 de cada 16 comparações"
     subtitulo: "Cada núcleo só é comparado com os de índice maior (P = 4)"
+    deslocamento_y: -0.2
     formas:
       # cabeçalhos das colunas: faixa do segundo ponto
       - {forma: texto, x: 1.3, y: 0.0, w: 3.2, h: 0.35, texto: "faixa do segundo ponto", tamanho: 13, texto_cor: suave}
@@ -493,6 +567,8 @@ slides:
       - {forma: ret, x: 5.2, y: 3.25, w: 0.6, h: 0.5, cor: "2F7FD0"}
       - {forma: texto, x: 5.9, y: 3.25, w: 1.0, h: 0.5, texto: "1/16", negrito: true, alinhar: esquerda, texto_cor: "2F7FD0", tamanho: 15}
       - {forma: texto, x: 9.6, y: 1.3, w: 2.5, h: 1.9, texto: ["T4 termina cedo", "e espera **ociosa**", "na barreira"], alinhar: esquerda, tamanho: 16}
+    nota: "O balanceamento estático supõe custo uniforme por tarefa: aqui **não vale**. Próximo passo: blocos cíclicos."
+    nota_y: 4.1
     notas: >
       Esta é a limitação de balanceamento que encontramos lendo o próprio código. Na fase de
       uniões, cada ponto só é comparado com os de índice maior, para não comparar o mesmo par duas
@@ -502,169 +578,192 @@ slides:
       condição não vale. Trabalho futuro: blocos cíclicos ou mais tarefas que threads, aula 7.
 
   # ------------------------------------------------------------------ Resultados
+
   - tipo: secao
     numero: "03"
     titulo: "Resultados"
     subtitulo: "Mediana de 5 execuções por configuração"
     notas: "Passagem para os resultados."
 
+  - tipo: ficha
+    secao: Resultados
+    titulo: "Como medimos: **5 execuções** por configuração, na mesma máquina"
+    itens:
+      - {Máquina: "Intel Core i7-10700F: **8 núcleos físicos**, 16 threads lógicas; 64 GB; Windows 11"}
+      - {Ambiente: "Java 24 (HotSpot); memória compartilhada, sem troca de mensagens"}
+      - {Cronômetro: "só a chamada ao algoritmo; a leitura do arquivo e a criação do pool ficam de fora"}
+      - {Execuções: "um processo novo da JVM por execução; 5 por configuração; reportamos a **mediana**"}
+      - {Tempo por tamanho: "8 tamanhos, de 10 mil a 150 mil pontos; versões paralelas com **4 threads**"}
+      - {Tempo por threads: "150 mil pontos; 1, 2, 4, 8 e 16 threads (escalabilidade forte)"}
+    notas: >
+      Tudo rodou na mesma máquina, sem outros programas em uso. É um sistema MIMD de memória
+      compartilhada; as 16 threads lógicas vêm do hyperthreading, duas por núcleo físico. Usamos 4 threads no teste por tamanho para ficar abaixo dos 8 núcleos físicos,
+      como recomenda Pacheco. O tempo medido inclui a compilação do código pela JVM durante a
+      execução e a partida das threads do pool, mas não a inicialização da JVM nem a leitura do
+      arquivo. Pacheco recomenda reportar o mínimo; preferimos a mediana, mais representativa de uma
+      execução típica: em dois terços das configurações, o mínimo fica até 5% abaixo dela.
+
+  - tipo: graficos
+    secao: Resultados
+    titulo: "O DBSCAN cresce com o **quadrado** de n, com ou sem threads"
+    subtitulo: "Tempo conforme o tamanho. Tracejado: versão clássica; contínuo: paralela-S com 4 threads"
+    graficos:
+      - titulo: "dataset1"
+        tipo: linhas
+        categorias: ["10k", "30k", "50k", "70k", "90k", "110k", "130k", "150k"]
+        series:
+          dbscan-classico: [0.859, 5.302, 14.552, 28.486, 47.229, 72.511, 105.506, 130.553]
+          dbscan-paralelo-s: [0.240, 1.115, 2.797, 5.377, 8.279, 12.170, 16.581, 22.183]
+          kmeans-classico: [0.034, 0.099, 0.165, 0.196, 0.595, 0.536, 0.869, 0.927]
+          kmeans-paralelo-s: [0.052, 0.071, 0.091, 0.105, 0.165, 0.156, 0.206, 0.223]
+        series_estilo: &estilo_tempo
+          dbscan-classico: {cor: "AC591B", tracejado: true}
+          dbscan-paralelo-s: {cor: "AC591B"}
+          kmeans-classico: {cor: "00753B", tracejado: true}
+          kmeans-paralelo-s: {cor: "00753B"}
+        formato: "General"
+        eixo_log: 10
+        eixo_min: 0.01
+        eixo_max: 1000
+        tamanho_fonte: 11
+        titulo_eixo: "tempo (s), escala log"
+        titulo_categorias: "pontos"
+      - titulo: "dataset2"
+        tipo: linhas
+        categorias: ["10k", "30k", "50k", "70k", "90k", "110k", "130k", "150k"]
+        series:
+          dbscan-classico: [0.657, 4.901, 16.951, 29.792, 51.580, 77.800, 112.715, 141.744]
+          dbscan-paralelo-s: [0.227, 1.177, 2.676, 5.087, 8.742, 12.341, 17.347, 23.889]
+          kmeans-classico: [0.020, 0.043, 0.153, 0.111, 0.155, 0.170, 0.194, 0.219]
+          kmeans-paralelo-s: [0.048, 0.058, 0.094, 0.078, 0.094, 0.097, 0.107, 0.112]
+        series_estilo: *estilo_tempo
+        formato: "General"
+        eixo_log: 10
+        eixo_min: 0.01
+        eixo_max: 1000
+        tamanho_fonte: 11
+        titulo_categorias: "pontos"
+    nota: "15× mais pontos: o tempo do DBSCAN clássico cresce **152×** e **216×**; o do k-means clássico, 27× e 11×."
+    fonte: "results/experimento_01-v2/scalability_agregado.csv; mediana de 5 execuções"
+    notas: >
+      Estes são os dois gráficos pedidos no enunciado, um por conjunto. A escala é logarítmica
+      porque os tempos diferem em quase três ordens de grandeza: com 150 mil pontos, o DBSCAN
+      clássico leva 141 vezes o tempo do k-means clássico no dataset1 e 647 vezes no dataset2. Um
+      crescimento quadrático daria 15² = 225; o ajuste T ∝ n^a dá a = 2,0 e 2,1 no clássico e 1,9 no
+      paralelo-S. O paralelismo desce a curva em cerca de 6 vezes, mas não muda a inclinação: o
+      dbscan-paralelo-s (22 s e 24 s) continua muito mais lento que o k-means sequencial (0,93 s e
+      0,22 s). O DBSCAN tem tempos parecidos nos dois conjuntos, porque cada consulta percorre todos
+      os pontos; o k-means é cerca de 4 vezes mais lento no dataset1, que tem mais grupos. A curva
+      do k-means não é monótona porque o número de iterações muda com o tamanho; essa é a explicação
+      provável, mas não registramos as iterações.
+
   - tipo: grafico
     secao: Resultados
-    titulo: "O DBSCAN cresce com o **quadrado** do número de pontos"
-    subtitulo: "Tempo conforme o tamanho, dataset1; versões paralelas-S com 4 threads"
+    titulo: "Com 10 mil pontos, o k-means paralelo **perde** do sequencial"
+    subtitulo: "Speedup do kmeans-paralelo-s com 4 threads, conforme o tamanho"
     grafico:
       tipo: linhas
       categorias: ["10k", "30k", "50k", "70k", "90k", "110k", "130k", "150k"]
       series:
-        dbscan-classico: [0.86, 5.30, 14.55, 28.49, 47.23, 72.51, 105.51, 130.55]
-        dbscan-paralelo-s: [0.24, 1.12, 2.80, 5.38, 8.28, 12.17, 16.58, 22.18]
-        kmeans-classico: [0.034, 0.099, 0.165, 0.196, 0.595, 0.536, 0.869, 0.927]
-        kmeans-paralelo-s: [0.052, 0.071, 0.091, 0.105, 0.165, 0.156, 0.206, 0.223]
+        dataset1: [0.65, 1.39, 1.81, 1.87, 3.61, 3.44, 4.22, 4.16]
+        dataset2: [0.42, 0.74, 1.63, 1.42, 1.65, 1.75, 1.81, 1.96]
+        sem ganho: [1, 1, 1, 1, 1, 1, 1, 1]
       series_estilo:
-        dbscan-classico: {cor: "AC591B", tracejado: true}
-        dbscan-paralelo-s: {cor: "AC591B"}
-        kmeans-classico: {cor: "00753B", tracejado: true}
-        kmeans-paralelo-s: {cor: "00753B"}
-      formato: "General"
-      eixo_log: 10
-      eixo_min: 0.01
-      eixo_max: 1000
-      titulo_eixo: "tempo (s), escala log"
+        dataset1: {cor: "00753B"}
+        dataset2: {cor: "6BAF8A"}
+        sem ganho: {cor: "9AA39E", tracejado: true, marcador: false, espessura: 2}
+      formato: "0.0"
+      eixo_min: 0
+      titulo_eixo: "speedup"
       titulo_categorias: "pontos"
     insight:
-      valor: "141×"
-      texto: "o **dbscan-classico** leva 141 vezes o tempo do kmeans-classico com 150 mil pontos"
+      valor: "0,65×"
+      texto: "no dataset1 com 10 mil pontos: **52 ms** contra 34 ms. Com 150 mil, o ganho chega a **4,2×**"
     fonte: "results/experimento_01-v2/scalability_agregado.csv"
     notas: >
-      15 vezes mais pontos, 152 vezes mais tempo no DBSCAN clássico; o ajuste T ∝ n^a dá a = 2,0.
-      O paralelismo baixa a curva, mas não muda a ordem: o paralelo-S também fica perto do
-      quadrático (a = 1,9). Os dois k-means ficam abaixo de 1 segundo. No dataset2 a razão chega a
-      647 vezes. Com 10 mil pontos o k-means paralelo perde do clássico: 52 contra 34 ms, porque o
-      trabalho por tarefa é pequeno perto do custo de criar tarefas e esperar na barreira.
+      É a granularidade: com poucos pontos, o trabalho de cada tarefa é pequeno diante do custo de
+      criar as tarefas e de esperar na barreira a cada iteração. Além disso, o pool do Java só
+      inicia as threads quando recebe as primeiras tarefas, e essa partida entra no tempo medido. O
+      ganho cresce com n porque a parte sequencial e o custo de coordenação passam a pesar menos.
+      Dhillon e Modha viram o mesmo em memória distribuída: com 16 processadores, speedup de 6,2
+      para 8 mil pontos e de 15,6 para 2 milhões. No DBSCAN, com muito mais trabalho por ponto, o
+      speedup com 4 threads já começa em 3,6 e 2,9 e chega a 5,9; passa de 4 porque a versão
+      paralela-S também calcula menos distâncias que a clássica.
 
   - tipo: grafico
     secao: Resultados
     titulo: "Com 16 threads, o DBSCAN-S chega a **15×**; o k-means para em 5×"
     subtitulo: "Speedup sobre a versão clássica, dataset1, 150 mil pontos"
     grafico:
-      tipo: linhas
-      categorias: ["1", "2", "4", "8", "16"]
+      tipo: linhas_xy
+      categorias: [1, 2, 4, 8, 16]
       series:
-        Ideal: [1, 2, 4, 8, 16]
+        ideal: [1, 2, 4, 8, 16]
         dbscan-paralelo-s: [1.05, 3.35, 6.04, 11.28, 15.28]
         dbscan: [0.39, 2.01, 3.22, 5.42, 7.31]
         kmeans-paralelo-s: [0.84, 2.95, 4.27, 5.02, 5.33]
       series_estilo:
-        Ideal: {cor: "9AA39E", tracejado: true, marcador: false, espessura: 2}
+        ideal: {cor: "9AA39E", tracejado: true, marcador: false, espessura: 2}
         dbscan-paralelo-s: {cor: "AC591B"}
         dbscan: {cor: "E8B07D"}
         kmeans-paralelo-s: {cor: "00753B"}
       formato: "0"
+      eixo_min: 0
+      eixo_max: 16
+      eixo_x_min: 0
+      eixo_x_max: 16
+      eixo_x_unidade: 2
       titulo_categorias: "threads"
       titulo_eixo: "speedup"
     insight:
       valor: "2,1×"
-      texto: "o speedup da versão **sem trava** sobre a versão com synchronized"
+      texto: "o speedup da versão **sem trava** sobre a versão com synchronized, com 16 threads"
     fonte: "results/experimento_01-v2/speedup_agregado.csv"
     notas: >
       Escalabilidade forte: n fixo, threads variando. O k-means tem pouco cálculo por ponto e uma
       barreira por iteração; pela lei de Amdahl, o trecho sequencial limita o ganho, e a eficiência
       cai para 0,33 com 16 threads. Acima de 8, que é o número de núcleos físicos, o ganho extra é
-      pequeno. O DBSCAN tem muito trabalho por ponto e aproveita melhor. A comparação com trava
-      reúne também outras diferenças entre as versões; não separamos o peso de cada uma.
+      pequeno. O DBSCAN tem muito trabalho por ponto e aproveita melhor os núcleos. No dataset2: 14,4
+      no dbscan-paralelo-s, 6,1 no dbscan e 2,0 no k-means. A comparação com a versão com trava
+      reúne também outras diferenças entre as duas; não separamos o peso de cada uma. Sobre os
+      pontos acima da linha ideal: o dbscan-paralelo-s tem eficiência maior que 1 com 2, 4 e 8
+      threads, e o k-means, com 2 e 4. A versão S calcula menos distâncias, mas com 1 thread é só
+      1,05 vez mais rápida que a clássica, então isso não explica tudo; esse resultado ficou em
+      aberto. Também observamos que o tempo cai mais que a metade de 1 para 2 threads, e por isso
+      usamos a versão clássica como base.
 
   - tipo: diagrama
-    secao: Resultados
-    titulo: "O bug do k-means: **falso compartilhamento** de linha de cache"
-    subtitulo: "k = 8, d = 2: o vetor de somas de um grupo ocupa 16 bytes"
-    formas:
-      # painel esquerdo: antes
-      - {forma: texto, x: 0, y: 0, w: 5.8, h: 0.4, texto: "1ª versão: acumuladores alocados pela thread principal", negrito: true, alinhar: esquerda, tamanho: 15}
-      - {forma: ret_arred, x: 0.1, y: 0.6, w: 1.25, h: 0.55, cor: "00753B", texto: "núcleo 1", texto_cor: branco, tamanho: 13}
-      - {forma: ret_arred, x: 1.5, y: 0.6, w: 1.25, h: 0.55, cor: "9358C4", texto: "núcleo 2", texto_cor: branco, tamanho: 13}
-      - {forma: ret_arred, x: 2.9, y: 0.6, w: 1.25, h: 0.55, cor: "AC591B", texto: "núcleo 3", texto_cor: branco, tamanho: 13}
-      - {forma: ret_arred, x: 4.3, y: 0.6, w: 1.25, h: 0.55, cor: "2F7FD0", texto: "núcleo 4", texto_cor: branco, tamanho: 13}
-      - {forma: seta, x: 0.725, y: 1.2, x2: 0.725, y2: 1.85, cor: "00753B"}
-      - {forma: seta, x: 2.125, y: 1.2, x2: 2.125, y2: 1.85, cor: "9358C4"}
-      - {forma: seta, x: 3.525, y: 1.2, x2: 3.525, y2: 1.85, cor: "AC591B"}
-      - {forma: seta, x: 4.925, y: 1.2, x2: 4.925, y2: 1.85, cor: "2F7FD0"}
-      - {forma: ret, x: 0.025, y: 1.9, w: 1.4, h: 0.6, cor: "00753B", borda: branco, texto: "16 B", texto_cor: branco, tamanho: 13}
-      - {forma: ret, x: 1.425, y: 1.9, w: 1.4, h: 0.6, cor: "9358C4", borda: branco, texto: "16 B", texto_cor: branco, tamanho: 13}
-      - {forma: ret, x: 2.825, y: 1.9, w: 1.4, h: 0.6, cor: "AC591B", borda: branco, texto: "16 B", texto_cor: branco, tamanho: 13}
-      - {forma: ret, x: 4.225, y: 1.9, w: 1.4, h: 0.6, cor: "2F7FD0", borda: branco, texto: "16 B", texto_cor: branco, tamanho: 13}
-      - {forma: ret, x: 0.0, y: 1.85, w: 5.65, h: 0.7, cor: nenhuma, borda: texto, espessura: 2.5}
-      - {forma: texto, x: 0, y: 2.6, w: 5.65, h: 0.35, texto: "uma linha de cache de 64 bytes", tamanho: 13, texto_cor: suave}
-      - {forma: texto, x: 0, y: 2.95, w: 5.65, h: 0.65, texto: "cada escrita **invalida a linha** nos outros três núcleos", tamanho: 15, texto_cor: alerta, texto_marcado: alerta}
-      # divisória
-      - {forma: linha, x: 6.05, y: 0.1, x2: 6.05, y2: 3.6, cor: linha, espessura: 1.5}
-      # painel direito: depois
-      - {forma: texto, x: 6.4, y: 0, w: 5.7, h: 0.4, texto: "Correção: alocados dentro de cada tarefa", negrito: true, alinhar: esquerda, tamanho: 15}
-      - {forma: ret_arred, x: 6.5, y: 0.6, w: 1.25, h: 0.55, cor: "00753B", texto: "núcleo 1", texto_cor: branco, tamanho: 13}
-      - {forma: ret_arred, x: 7.9, y: 0.6, w: 1.25, h: 0.55, cor: "9358C4", texto: "núcleo 2", texto_cor: branco, tamanho: 13}
-      - {forma: ret_arred, x: 9.3, y: 0.6, w: 1.25, h: 0.55, cor: "AC591B", texto: "núcleo 3", texto_cor: branco, tamanho: 13}
-      - {forma: ret_arred, x: 10.7, y: 0.6, w: 1.25, h: 0.55, cor: "2F7FD0", texto: "núcleo 4", texto_cor: branco, tamanho: 13}
-      - {forma: seta, x: 7.125, y: 1.2, x2: 7.125, y2: 1.85, cor: "00753B"}
-      - {forma: seta, x: 8.525, y: 1.2, x2: 8.525, y2: 1.85, cor: "9358C4"}
-      - {forma: seta, x: 9.925, y: 1.2, x2: 9.925, y2: 1.85, cor: "AC591B"}
-      - {forma: seta, x: 11.325, y: 1.2, x2: 11.325, y2: 1.85, cor: "2F7FD0"}
-      - {forma: ret, x: 6.5, y: 1.85, w: 1.25, h: 0.7, cor: "00753B", borda: texto, espessura: 2.5, texto: "linha só de T1", texto_cor: branco, tamanho: 12}
-      - {forma: ret, x: 7.9, y: 1.85, w: 1.25, h: 0.7, cor: "9358C4", borda: texto, espessura: 2.5, texto: "linha só de T2", texto_cor: branco, tamanho: 12}
-      - {forma: ret, x: 9.3, y: 1.85, w: 1.25, h: 0.7, cor: "AC591B", borda: texto, espessura: 2.5, texto: "linha só de T3", texto_cor: branco, tamanho: 12}
-      - {forma: ret, x: 10.7, y: 1.85, w: 1.25, h: 0.7, cor: "2F7FD0", borda: texto, espessura: 2.5, texto: "linha só de T4", texto_cor: branco, tamanho: 12}
-      - {forma: texto, x: 6.4, y: 2.6, w: 5.7, h: 0.35, texto: "cada thread aloca na sua própria região de memória", tamanho: 13, texto_cor: suave}
-      - {forma: texto, x: 6.4, y: 2.95, w: 5.7, h: 0.65, texto: "cada núcleo escreve **sem invalidar** os outros", tamanho: 15, texto_marcado: destaque}
-    nota: "Não há dado compartilhado de verdade: cada thread só escreve no **seu** acumulador. O que se divide é a linha."
-    nota_y: 3.85
-    notas: >
-      Este foi um bug real, apontado pelo Herik. Na primeira versão, a thread principal alocava
-      todos os acumuladores de uma vez, antes de submeter as tarefas. Vetores pequenos alocados em
-      sequência ficam vizinhos na memória: com 16 bytes por grupo, vários cabem numa linha de 64
-      bytes. Cada thread escreve só no próprio vetor, mas o protocolo de coerência trabalha com a
-      linha inteira, então cada escrita invalida a cópia da linha nos outros núcleos. É o falso
-      compartilhamento de Pacheco, seção 4.10, ligado à hierarquia de memória das aulas. A
-      correção foi mover a alocação para dentro de cada tarefa. O desenho é esquemático: a JVM
-      decide o endereço exato.
-
-  - tipo: grafico
-    secao: Resultados
-    titulo: "Corrigir o **falso compartilhamento** cortou 37% do tempo"
-    subtitulo: "kmeans com 4 threads, dataset1: tempo (ms) antes e depois da correção"
-    grafico:
-      tipo: colunas
-      categorias: ["10k", "30k", "50k", "70k", "90k", "110k", "130k", "150k"]
-      series:
-        Acumuladores na thread principal: [56, 75, 106, 121, 239, 227, 312, 346]
-        Acumuladores em cada tarefa: [58, 64, 90, 104, 167, 153, 206, 218]
-      formato: "0"
-    insight:
-      valor: "2,8 → 4,6"
-      texto: "speedup do **kmeans** com 150 mil pontos e 4 threads"
-    fonte: "results/experimento_01 e experimento_01-v2; controle: kmeans-classico variou ≤ 10%"
-    notas: >
-      Na primeira versão a thread principal alocava todos os acumuladores em sequência. Com k = 8 e
-      d = 2, o vetor de somas de um grupo tem 16 bytes: vários cabem numa linha de cache de 64
-      bytes, e cada escrita invalidava a linha nos outros núcleos. Alocando dentro de cada tarefa, o
-      tempo caiu 37%. O kmeans-classico, sem acumuladores por faixa, serviu de controle entre os
-      dias de medição. Com 50 dimensões o ganho médio de speedup foi de só 0,24, contra 1,34 com 2:
-      vetores grandes dividem uma fração pequena de linhas. Isso reforça a causa.
-
-  - tipo: kpis
     estilo: arrojado
     secao: Resultados
     titulo: "Como **38×** com 16 threads? A maior parte é código, não paralelismo"
     subtitulo: "dbscan-paralelo-s contra dbscan-classico, 50 dimensões, 25 mil pontos"
-    itens:
-      - {valor: "6,3×", rotulo: "com 1 thread", detalhe: "distância interrompida em ε², parada em minPts"}
-      - {valor: "6,0×", rotulo: "de 1 para 16 threads", detalhe: "o ganho que vem das threads"}
-      - {valor: "38×", rotulo: "total medido", detalhe: "com 2 dimensões: 10×", alerta: true}
-    nota: "Desconfiamos do próprio número: speedup acima de P quase sempre esconde trabalho diferente."
+    formas:
+      - {forma: ret_arred, x: 0, y: 0.15, w: 3.35, h: 2.4, cor: superficie, borda: borda, raio: 0.06}
+      - {forma: texto, x: 0.3, y: 0.3, w: 2.9, h: 0.95, texto: "6,3×", negrito: true, alinhar: esquerda, tamanho: 48, texto_cor: destaque}
+      - {forma: texto, x: 0.3, y: 1.25, w: 2.9, h: 0.4, texto: "já com 1 thread", negrito: true, alinhar: esquerda, tamanho: 17}
+      - {forma: texto, x: 0.3, y: 1.65, w: 2.9, h: 0.8, texto: "código mais enxuto: distância interrompida em ε², parada em minPts", alinhar: esquerda, vertical: topo, tamanho: 13, texto_cor: suave}
+      - {forma: texto, x: 3.35, y: 0.15, w: 0.9, h: 2.4, texto: "×", negrito: true, tamanho: 40, texto_cor: suave}
+      - {forma: ret_arred, x: 4.25, y: 0.15, w: 3.35, h: 2.4, cor: superficie, borda: borda, raio: 0.06}
+      - {forma: texto, x: 4.55, y: 0.3, w: 2.9, h: 0.95, texto: "6,0×", negrito: true, alinhar: esquerda, tamanho: 48, texto_cor: destaque}
+      - {forma: texto, x: 4.55, y: 1.25, w: 2.9, h: 0.4, texto: "de 1 para 16 threads", negrito: true, alinhar: esquerda, tamanho: 17}
+      - {forma: texto, x: 4.55, y: 1.65, w: 2.9, h: 0.8, texto: "o ganho que vem do paralelismo", alinhar: esquerda, vertical: topo, tamanho: 13, texto_cor: suave}
+      - {forma: texto, x: 7.6, y: 0.15, w: 0.9, h: 2.4, texto: "=", negrito: true, tamanho: 40, texto_cor: suave}
+      - {forma: ret_arred, x: 8.5, y: 0.15, w: 3.63, h: 2.4, cor: superficie, borda: alerta, espessura: 2, raio: 0.06}
+      - {forma: texto, x: 8.8, y: 0.3, w: 3.2, h: 0.95, texto: "38×", negrito: true, alinhar: esquerda, tamanho: 48, texto_cor: alerta}
+      - {forma: texto, x: 8.8, y: 1.25, w: 3.2, h: 0.4, texto: "speedup medido", negrito: true, alinhar: esquerda, tamanho: 17}
+      - {forma: texto, x: 8.8, y: 1.65, w: 3.2, h: 0.8, texto: "com 2 dimensões: 2,3 × 4,4 = 10×", alinhar: esquerda, vertical: topo, tamanho: 13, texto_cor: suave}
+    nota: "Desconfiamos do próprio número: speedup acima do número de threads quase sempre esconde **trabalho diferente**."
+    nota_y: 3.0
     notas: >
-      Com 16 threads o máximo por divisão de trabalho é 16. Medindo com 1 thread, a versão
-      paralela-S já é 6,3 vezes mais rápida que a clássica, porque abandona o cálculo da distância
-      quando a soma parcial passa de ε², o que poupa mais com mais dimensões. Não contamos essas
-      operações, então isso é a nossa suspeita, não um fato medido. No k-means, mais dimensões
-      levaram o speedup com 16 threads de 4,6 para 6,1: mais cálculo por ponto, coordenação pesa
-      menos.
+      Com 16 threads, o máximo por divisão de trabalho é 16. Medindo com 1 thread, a versão
+      paralela-S já é 6,3 vezes mais rápida que a clássica com 50 dimensões, e 2,3 vezes com 2. De 1
+      para 16 threads, o ganho é de mais 6,0 vezes. A maior parte do aumento vem, portanto, da
+      diferença de código. Nossa suspeita é a interrupção do cálculo da distância quando a soma
+      parcial passa de ε², que poupa mais operações quando há mais dimensões; mas não contamos essas
+      operações, então é suspeita, não medida. Este experimento usou 25 mil pontos no DBSCAN, porque
+      uma única execução sequencial com 50 dimensões e 150 mil pontos levou 22 minutos. No k-means,
+      mais dimensões levaram o speedup com 16 threads de 4,6 para 6,1: mais cálculo por ponto, e a
+      coordenação pesa menos.
 
   - tipo: tabela
     secao: Resultados
@@ -702,15 +801,52 @@ slides:
 
   - tipo: cards
     secao: Resultados
-    titulo: "O que faríamos a seguir"
+    titulo: "O k-means escala com os dados; o DBSCAN, com as **threads**"
+    altura: 3.0
     itens:
-      - {titulo: "Índice espacial", texto: "grade de lado ε ou árvore k-d no DBSCAN, sem comparar todos os pares"}
-      - {titulo: "Balanceamento", texto: "blocos cíclicos ou mais tarefas que threads: a 1ª faixa faz 7/16 das uniões"}
-      - {titulo: "Medições", texto: "aquecer a JVM, contar iterações e operações de distância, medir memória"}
+      - {titulo: "Desempenho", texto: "O k-means foi mais rápido em tudo. Com 150 mil pontos, o DBSCAN leva de **99 a 647×** mais tempo"}
+      - {titulo: "Escalabilidade", texto: "Threads reduzem o tempo, não a ordem: o DBSCAN segue **quadrático**. Com 16 threads, chega a 15×; o k-means, a 5×"}
+      - {titulo: "Decisões de projeto", texto: "Sem trava global: **2,1×** o speedup da versão com trava. Corrigir o falso compartilhamento: **−37%** no tempo"}
+      - {titulo: "Escolha do algoritmo", texto: "O mais rápido não é sempre o mais adequado: o DBSCAN dispensa k, separa o ruído e acerta os grupos alongados"}
+    nota: "Quando paralelizar: com 10 mil pontos, o k-means paralelo perde; com 150 mil, ganha **4,2×** e 2,0×."
+    notas: >
+      Resumo das conclusões do relatório. O k-means escalou melhor com o volume de dados; o DBSCAN
+      aproveitou melhor os núcleos, mas a um custo muito maior. As razões de 99 a 647 vezes dependem
+      do conjunto e do par de versões comparado. Os 15 e 5 são do dataset1; no dataset2, 14,4 e 2,0.
+      O valor da versão paralela-S inclui o menor número de distâncias que ela calcula. No k-means
+      em duas dimensões, paralelizar a redução não trouxe ganho relevante.
+
+  - tipo: cards
+    secao: Resultados
+    titulo: "O que ficou **em aberto** e o que faríamos a seguir"
+    altura: 2.7
+    itens:
+      - {titulo: "Índice espacial", texto: "grade de lado ε ou árvore k-d no DBSCAN, para não comparar todos os pares de pontos"}
+      - {titulo: "Balanceamento", texto: "blocos cíclicos ou mais tarefas que threads, para a carga desigual das uniões"}
+      - {titulo: "Medições", texto: "aquecer a JVM, registrar iterações e tempo por fase, contar distâncias, medir memória"}
+    nota: "Sem explicação: os speedups **acima do número de threads** e a queda de mais da metade no tempo de 1 para 2 threads."
     notas: >
       Limitações que assumimos: busca por força bruta, faixas de índices e não regiões do espaço,
-      carga desigual na fase de uniões, e dois resultados em aberto: speedups acima de P e a queda
-      de mais da metade no tempo de 1 para 2 threads.
+      balanceamento estático com uma tarefa por thread, dados sintéticos de duas dimensões. Nas
+      medições, cada execução usa uma JVM nova, o limite de memória não foi fixado e a memória não
+      foi medida. Os dois resultados da nota ficaram sem explicação; as medições do terceiro cartão
+      ajudariam a esclarecê-los. Um índice espacial é o que mudaria a ordem de crescimento do
+      DBSCAN, e uma partição por região do espaço também reduziria as ligações entre faixas.
+
+  - tipo: ficha
+    secao: Resultados
+    titulo: "Declaração de uso de **IA**"
+    subtitulo: "Modelos Claude (Anthropic), via Claude Code, em plano pago. Versão completa no Apêndice A do relatório"
+    altura_linha: 0.9
+    itens:
+      - {Pesquisa: "apoio à pesquisa e à revisão bibliográfica"}
+      - {Códigos auxiliares: "leitura e escrita de arquivos, linha de comando, scripts de testes e de gráficos, animações e slides da apresentação"}
+      - {Relatório: "revisão ortográfica e de estilo"}
+      - {Dados: "sintéticos; nenhum dado pessoal foi enviado"}
+      - {Responsabilidade: "os autores revisaram e validaram todo o conteúdo e respondem integralmente por ele"}
+    notas: >
+      Declaração conforme a Portaria CNPq nº 3.004/2026 e as regras da disciplina. A lista de
+      arquivos está no README do repositório e no Apêndice A do relatório.
 
   - tipo: referencias
     secao: Resultados
@@ -730,5 +866,5 @@ slides:
       - "Adriano Brandão · Herik Ricardo · Julia Massaki · Sofia Casal"
       - "github.com/cowpox/kmeans-dbscan"
     notas: >
-      Fechar com a ideia central: o DBSCAN paralelo com 16 threads ainda é mais lento que o
+      Fechar voltando ao slide de abertura: o DBSCAN paralelo com 16 threads ainda é mais lento que o
       k-means sequencial; para mudar isso, é preciso um índice espacial, não mais threads.

@@ -1,0 +1,734 @@
+# Apresentação final — Computação Escalável (k-means e DBSCAN paralelos em Java)
+# Números conferidos nos CSVs de results/experimento_01-v2, experimento_05-v2 e no relatório final.
+perfil: uel-cdia
+estilo: sobrio
+rodape: "Computação Escalável · CDIA · UEL"
+secoes: [Problema, k-means, DBSCAN, Resultados]
+
+slides:
+  - tipo: capa
+    titulo: "k-means e DBSCAN **em paralelo**"
+    subtitulo: "Duas definições de grupo, dois custos, duas formas de dividir o trabalho"
+    curso: "Ciência de Dados e Inteligência Artificial"
+    disciplina: "Computação Escalável"
+    professor: "Larissa C. Shimomura"
+    alunos:
+      - "Adriano Lúcio Uchôa Brandão"
+      - "Herik Daurizio Ricardo"
+      - "Julia Yokoyama Massaki"
+      - "Sofia Gutschow Casal"
+    notas: >
+      Apresentar o grupo e as duplas: Herik e Julia ficaram com o k-means, Adriano e Sofia com o
+      DBSCAN. Cerca de 5 minutos por pessoa. Código em github.com/cowpox/kmeans-dbscan.
+
+  # ------------------------------------------------------------------ Problema
+  - tipo: kpis
+    estilo: arrojado
+    secao: Problema
+    titulo: "Com 16 threads, o DBSCAN ainda não alcança o **k-means sequencial**"
+    subtitulo: "dataset1, 150 mil pontos"
+    itens:
+      - {valor: "134 s", rotulo: "dbscan-classico", detalhe: "1 thread", alerta: true}
+      - {valor: "8,8 s", rotulo: "dbscan-paralelo-s", detalhe: "16 threads: 15× mais rápido"}
+      - {valor: "0,9 s", rotulo: "kmeans-classico", detalhe: "1 thread"}
+    nota: "Quanto cada algoritmo ganha ao paralelizar, e por quê?"
+    notas: >
+      Abrir com a pergunta. O DBSCAN paralelo ficou 15 vezes mais rápido que o clássico e mesmo
+      assim leva quase 10 vezes o tempo do k-means sem nenhuma thread. Ao longo da apresentação:
+      de onde vem essa diferença, como dividimos o trabalho em cada algoritmo e o que os números
+      mostram. Os três tempos são da série por número de threads (speedup_agregado.csv); na série
+      por tamanho, o dbscan-classico leva 130,6 s.
+
+  - tipo: comparacao
+    secao: Problema
+    titulo: "Dois algoritmos com custos de **ordens diferentes**"
+    colunas:
+      - titulo: "k-means"
+        tom: neutro
+        itens:
+          - "Recebe k; cada grupo é a média dos seus pontos"
+          - "Iteração de Lloyd com k-means++"
+          - "Custo por iteração: **O(n·k·d)**"
+          - "Atribuição de um ponto não depende dos outros"
+      - titulo: "DBSCAN"
+        tom: neutro
+        itens:
+          - "Recebe ε e minPts; grupo é região densa"
+          - "Pontos de núcleo, borda e ruído"
+          - "Sem índice espacial: **O(n²·d)**"
+          - "Expansão do grupo é sequencial no original"
+    nota: "A diferença de custo define quanto cada um ganha ao paralelizar."
+    notas: >
+      O k-means fixa k e representa cada grupo pela média. O DBSCAN não recebe k: um grupo é uma
+      região densa. O ponto central para a disciplina é o custo: o k-means é linear em n por
+      iteração; o DBSCAN por força bruta compara todos os pares. E a fila de sementes do DBSCAN
+      original é sequencial, o que obriga a mudar a formulação para paralelizar.
+
+  - tipo: imagem_texto
+    secao: Problema
+    titulo: "Dois conjuntos sintéticos com **150 mil pontos**"
+    imagem: fig/datasets_vertical.png
+    itens:
+      - "**dataset1:** 8 grupos circulares, desvio 1,0"
+      - "**dataset2:** 5 grupos alongados, desvios de 0,4 a 2,0"
+      - "8 tamanhos, de 10 mil a 150 mil pontos"
+      - "k = 8 e 5; ε = 0,2 e 0,15; minPts = 10"
+      - "5 execuções por configuração; reportamos a mediana"
+    notas: >
+      Gerados com make_blobs do scikit-learn, autorizado pela professora. O dataset2 tem grupos
+      alongados e de densidades diferentes, que desfavorecem o k-means. Os tamanhos menores são os
+      n primeiros pontos do mesmo arquivo embaralhado. Máquina: i7-10700F, 8 núcleos físicos e 16
+      threads lógicas, Java 24.
+
+  - tipo: tabela
+    secao: Problema
+    titulo: "Seis versões, **uma interface** comum"
+    cabecalho: ["Versão", "k-means", "DBSCAN"]
+    larguras: [2, 4, 4]
+    linhas:
+      - ["Clássica", "sequencial", "sequencial, fila de sementes"]
+      - ["Paralela", "atribuição paralela, redução sequencial", "union-find com **synchronized**"]
+      - ["Paralela-S", "atribuição e redução paralelas", "uniões locais e fusão com **CAS**"]
+    nota: "Todas recebem o mesmo ExecutorService com pool fixo de P threads."
+    notas: >
+      Todas implementam ClusteringAlgorithm.run e gravam a mesma saída. Decisões comuns às
+      paralelas: decomposição de dados em P faixas contíguas, balanceamento estático em blocos,
+      pool fixo no padrão mestre-escravo e barreira com Future.get entre fases. Não usamos
+      ForkJoinPool porque o problema não se divide recursivamente: as tarefas são conhecidas antes.
+
+  - tipo: diagrama
+    secao: Problema
+    titulo: "As versões paralelas dividem os pontos em **P faixas contíguas**"
+    subtitulo: "Decomposição de dados com pool fixo de P threads (P = 4 no exemplo)"
+    formas:
+      - {forma: texto, x: 0, y: 0.25, w: 1.4, h: 0.7, texto: "n pontos", negrito: true, alinhar: direita, tamanho: 15}
+      - {forma: ret, x: 1.6, y: 0.25, w: 2.55, h: 0.7, cor: "00753B", texto: "faixa 1", texto_cor: branco, negrito: true, tamanho: 15}
+      - {forma: ret, x: 4.15, y: 0.25, w: 2.55, h: 0.7, cor: "9358C4", texto: "faixa 2", texto_cor: branco, negrito: true, tamanho: 15}
+      - {forma: ret, x: 6.7, y: 0.25, w: 2.55, h: 0.7, cor: "AC591B", texto: "faixa 3", texto_cor: branco, negrito: true, tamanho: 15}
+      - {forma: ret, x: 9.25, y: 0.25, w: 2.55, h: 0.7, cor: "2F7FD0", texto: "faixa 4", texto_cor: branco, negrito: true, tamanho: 15}
+      - {forma: seta, x: 2.875, y: 1.0, x2: 2.875, y2: 1.45}
+      - {forma: seta, x: 5.425, y: 1.0, x2: 5.425, y2: 1.45}
+      - {forma: seta, x: 7.975, y: 1.0, x2: 7.975, y2: 1.45}
+      - {forma: seta, x: 10.525, y: 1.0, x2: 10.525, y2: 1.45}
+      - {forma: texto, x: 0, y: 1.5, w: 1.4, h: 0.65, texto: "tarefas", negrito: true, alinhar: direita, tamanho: 15}
+      - {forma: ret_arred, x: 1.95, y: 1.5, w: 1.85, h: 0.65, cor: superficie, borda: "00753B", espessura: 2, texto: "thread 1", tamanho: 14}
+      - {forma: ret_arred, x: 4.5, y: 1.5, w: 1.85, h: 0.65, cor: superficie, borda: "9358C4", espessura: 2, texto: "thread 2", tamanho: 14}
+      - {forma: ret_arred, x: 7.05, y: 1.5, w: 1.85, h: 0.65, cor: superficie, borda: "AC591B", espessura: 2, texto: "thread 3", tamanho: 14}
+      - {forma: ret_arred, x: 9.6, y: 1.5, w: 1.85, h: 0.65, cor: superficie, borda: "2F7FD0", espessura: 2, texto: "thread 4", tamanho: 14}
+      - {forma: linha, x: 1.6, y: 2.5, x2: 11.8, y2: 2.5, cor: alerta, espessura: 2.5, tracejado: true}
+      - {forma: texto, x: 0, y: 2.25, w: 1.4, h: 0.5, texto: "barreira", negrito: true, alinhar: direita, tamanho: 15, texto_cor: alerta}
+      - {forma: texto, x: 8.3, y: 2.55, w: 3.5, h: 0.35, texto: "Future.get espera as P tarefas", alinhar: direita, tamanho: 13, texto_cor: alerta}
+      - {forma: texto, x: 0, y: 3.0, w: 1.4, h: 0.65, texto: "mestre", negrito: true, alinhar: direita, tamanho: 15}
+      - {forma: ret_arred, x: 1.6, y: 3.0, w: 10.2, h: 0.65, cor: destaque_suave, texto: "thread principal: combina os resultados e submete a próxima fase", tamanho: 14}
+    nota: "Cada tarefa escreve só nas posições da **sua faixa**: sem trava, e com localidade espacial."
+    nota_y: 3.95
+    notas: >
+      Este é o esqueleto comum às quatro versões paralelas. Decomposição de dados: a operação cara,
+      distância, é a mesma para cada ponto. Balanceamento estático em blocos: faixas de tamanho
+      igual, definidas antes de rodar. O pool fixo com fila única é o padrão mestre-escravo da
+      aula 7, e a barreira com Future.get é a ordenação de tarefas da aula 6. Faixas contíguas: cada
+      thread percorre memória em ordem e só disputa linha de cache nas fronteiras. Não usamos
+      Fork/Join porque o problema não se divide recursivamente.
+
+  # ------------------------------------------------------------------ k-means
+  - tipo: secao
+    numero: "01"
+    titulo: "k-means paralelo"
+    subtitulo: "Herik Daurizio Ricardo e Julia Yokoyama Massaki"
+    notas: "Passagem para a dupla do k-means."
+
+  - tipo: video
+    secao: k-means
+    titulo: "O k-means sequencial: atribuir, recalcular, **repetir**"
+    subtitulo: "kmeans-classico; animação com dados didáticos"
+    video: ../slides/saida/KO/11_execucao_completa.mp4
+    notas: >
+      Execução inteira do kmeans-classico num conjunto pequeno. Passos: k-means++ escolhe os centróides; cada ponto vai para o centróide mais próximo; cada centróide vira a média dos seus pontos; repete até o deslocamento ser desprezível. Atribuir, somar e contar na mesma passagem evita percorrer os dados três vezes. O passo caro, a atribuição, aplica a mesma operação a cada ponto, sem dependência entre pontos: é isso que vamos dividir. Animações feitas pelo Herik.
+
+  - tipo: fluxo
+    secao: k-means
+    titulo: "Cada iteração: **decomposição de dados** e acumulação replicada"
+    etapas:
+      - {titulo: "Atribuição", texto: "P tarefas rotulam a sua faixa e acumulam somas próprias", destaque: true}
+      - {titulo: "Barreira", texto: "Future.get espera as P tarefas"}
+      - {titulo: "Redução", texto: "soma as P cópias, sempre na mesma ordem"}
+      - {titulo: "Convergência", texto: "maior deslocamento ≤ 10⁻⁴ ou 100 iterações"}
+    nota: "Acumuladores exclusivos por tarefa: nenhuma trava na etapa paralela (Mattson, seç. 4.4)."
+    notas: >
+      A mesma operação, distância aos centróides, é aplicada a cada ponto: é decomposição de
+      dados. Cada tarefa acumula somas e contagens em vetores só dela, a dependência separável de
+      Mattson, e a thread principal combina no fim. Somar sempre na mesma ordem de faixas torna o
+      resultado repetível: num teste com 264 casos, as três versões deram os mesmos rótulos. O
+      k-means++ também é paralelo na parte das distâncias.
+
+  - tipo: video
+    secao: k-means
+    titulo: "Cada thread recebe uma **faixa de índices**"
+    subtitulo: "kmeans, 2 threads"
+    video: ../slides/saida/KP/01_faixas_1.mp4
+    notas: >
+      Decomposição de dados: T1 fica com a primeira metade dos índices, T2 com a outra. Como os pontos estão em ordem embaralhada, cada faixa tem pontos de todos os grupos.
+
+  - tipo: video
+    secao: k-means
+    titulo: "Cada thread recebe uma **faixa de índices**"
+    subtitulo: "kmeans, 2 threads"
+    video: ../slides/saida/KP/01_faixas_2.mp4
+    notas: >
+      (continuação, trecho 2 de 3) Clique para o próximo balão.
+
+  - tipo: video
+    secao: k-means
+    titulo: "Cada thread recebe uma **faixa de índices**"
+    subtitulo: "kmeans, 2 threads"
+    video: ../slides/saida/KP/01_faixas_3.mp4
+    notas: >
+      (continuação, trecho 3 de 3) Clique para o próximo balão.
+
+  - tipo: video
+    secao: k-means
+    titulo: "Cada thread atribui os seus pontos e **acumula somas próprias**"
+    video: ../slides/saida/KP/03_atribuicao_paralela_1.mp4
+    notas: >
+      As duas threads trabalham ao mesmo tempo. Cada uma conta e soma só os seus pontos, em acumuladores exclusivos: acumulação replicada (Mattson, seção 4.4), sem trava.
+
+  - tipo: video
+    secao: k-means
+    titulo: "Cada thread atribui os seus pontos e **acumula somas próprias**"
+    video: ../slides/saida/KP/03_atribuicao_paralela_2.mp4
+    notas: >
+      (continuação, trecho 2 de 2) Clique para o próximo balão.
+
+  - tipo: video
+    secao: k-means
+    titulo: "A **barreira**: a junção só começa quando as duas terminam"
+    video: ../slides/saida/KP/04_barreira.mp4
+    notas: >
+      Future.get: a thread principal espera as P tarefas. É o padrão de ordenação de tarefas da aula 6.
+
+  - tipo: video
+    secao: k-means
+    titulo: "Junção: a thread principal **soma as cópias** e move os centróides"
+    subtitulo: "kmeans: redução sequencial, O(P·k·d)"
+    video: ../slides/saida/KP/05_juncao_1.mp4
+    notas: >
+      A thread principal soma as cópias sempre na mesma ordem de faixas, o que deixa o resultado repetível: num teste com 264 casos, as três versões deram os mesmos rótulos.
+
+  - tipo: video
+    secao: k-means
+    titulo: "Junção: a thread principal **soma as cópias** e move os centróides"
+    subtitulo: "kmeans: redução sequencial, O(P·k·d)"
+    video: ../slides/saida/KP/05_juncao_2.mp4
+    notas: >
+      (continuação, trecho 2 de 2) Clique para o próximo balão.
+
+  - tipo: video
+    secao: k-means
+    titulo: "Versão S: cada thread junta **uma fatia** das somas"
+    subtitulo: "kmeans-paralelo-s: redução paralela"
+    video: ../slides/saida/KP/06_versao_s_1.mp4
+    notas: >
+      O vetor de somas é visto como k·d posições e dividido em fatias, uma por thread; as fatias não se sobrepõem, então não há trava. Com d = 2, o vetor tem só 16 ou 10 posições: esperávamos pouca diferença entre as duas versões, e foi o que medimos.
+
+  - tipo: video
+    secao: k-means
+    titulo: "Versão S: cada thread junta **uma fatia** das somas"
+    subtitulo: "kmeans-paralelo-s: redução paralela"
+    video: ../slides/saida/KP/06_versao_s_2.mp4
+    notas: >
+      (continuação, trecho 2 de 3) Clique para o próximo balão.
+
+  - tipo: video
+    secao: k-means
+    titulo: "Versão S: cada thread junta **uma fatia** das somas"
+    subtitulo: "kmeans-paralelo-s: redução paralela"
+    video: ../slides/saida/KP/06_versao_s_3.mp4
+    notas: >
+      (continuação, trecho 3 de 3) Clique para o próximo balão.
+
+  - tipo: video
+    secao: k-means
+    titulo: "Com 4 threads, cada uma atribui **um quarto** dos pontos"
+    subtitulo: "passos simulados, não tempo real"
+    video: ../slides/saida/KP/08_comparacao_threads.mp4
+    notas: >
+      Contagem de passos da animação: 900 com 1 thread, 450 com 2, 228 com 4. É o caso ideal; nos resultados vamos ver o que a barreira e a parte sequencial fazem com esse ganho na prática.
+
+  - tipo: secao
+    numero: "02"
+    titulo: "DBSCAN paralelo"
+    subtitulo: "Adriano Lúcio Uchôa Brandão e Sofia Gutschow Casal"
+    notas: "Decomposição de dados já foi definida pelo k-means; aqui focar no que é diferente: fases e CAS."
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "No sequencial, o grupo cresce **vizinho a vizinho**"
+    subtitulo: "dbscan-classico: a fila de sementes é sequencial por natureza"
+    video: ../slides/saida/DO/07_execucao_completa.mp4
+    notas: >
+      Execução inteira do dbscan-classico. Para cada ponto não visitado, a consulta de vizinhança percorre todos os pontos: custo O(n²·d). Se for núcleo, abre um grupo, e os vizinhos entram numa fila; núcleos da fila trazem os seus vizinhos. Cada passo da fila depende do anterior, por isso as versões paralelas mudam a formulação: grupo vira componente conexo do grafo de núcleos, com union-find. A consulta do clássico sempre soma as d dimensões e guarda os vizinhos numa List<Integer>; isso vai importar nos 38×.
+
+  - tipo: fluxo
+    secao: DBSCAN
+    titulo: "Quatro fases em cadeia no **grafo de dependência**"
+    subtitulo: "dbscan-paralelo-s, inspirado no PDSDBSCAN-S (Patwary et al., 2012)"
+    etapas:
+      - {titulo: "1. Núcleos", texto: "conta vizinhos e para ao atingir minPts"}
+      - {titulo: "2. Uniões locais", texto: "pares dentro da faixa, sem sincronização"}
+      - {titulo: "3. Fusão", texto: "pares entre faixas, compare-and-set", destaque: true}
+      - {titulo: "4. Rótulos", texto: "numera grupos; bordas e ruído por faixa"}
+    nota: "Fronteira × interior: só os pares que cruzam faixas vão para a fase concorrente."
+    notas: >
+      Um grupo vira um componente conexo do grafo de núcleos, resolvido com union-find. As tarefas
+      de uma fase são independentes; cada fase espera a anterior na barreira. Na fase 2, cada
+      tarefa só altera os pais da própria faixa; os pares cujo segundo ponto está em outra faixa
+      vão para uma lista de arestas, alocada pela própria tarefa. É a separação entre fronteira e
+      interior da aula 6.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Fase 1: cada thread marca os **núcleos** da sua faixa"
+    subtitulo: "dbscan-paralelo-s, 2 threads"
+    video: ../slides/saida/DP/02_fase1_nucleos.mp4
+    notas: >
+      Cada thread conta os vizinhos dos seus pontos no conjunto inteiro e para ao atingir minPts. Escrita só na própria faixa: sem sincronização.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Fase 2: uniões **dentro da faixa**; pares entre faixas ficam pendentes"
+    video: ../slides/saida/DP/03_fase2_unioes_locais_1.mp4
+    notas: >
+      Fronteira × interior (aula 6): os pares dentro da faixa são unidos sem sincronização; os que cruzam faixas vão para uma lista de arestas. Note no balão: T1 fez 5.073 comparações e T2, 1.830. Voltamos a isso em seguida.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Fase 2: uniões **dentro da faixa**; pares entre faixas ficam pendentes"
+    video: ../slides/saida/DP/03_fase2_unioes_locais_2.mp4
+    notas: >
+      (continuação, trecho 2 de 2) Clique para o próximo balão.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Fase 3: os pares pendentes são unidos com **compare-and-set**"
+    video: ../slides/saida/DP/04_fase3_merge_1.mp4
+    notas: >
+      Agora o vetor de pais é atômico. Só T1 tem pares pendentes neste exemplo; T2 fica parada.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Fase 3: os pares pendentes são unidos com **compare-and-set**"
+    video: ../slides/saida/DP/04_fase3_merge_2.mp4
+    notas: >
+      (continuação, trecho 2 de 2) Clique para o próximo balão.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Com 4 threads, duas podem disputar a **mesma raiz**"
+    subtitulo: "um cenário possível"
+    video: ../slides/saida/DP/05_disputa_cas_1.mp4
+    notas: >
+      T1 e T2 leem raízes que se sobrepõem. T2 faz o CAS primeiro; o CAS de T1 falha porque a raiz 71 já mudou; T1 lê as raízes de novo e tenta outra vez. Ninguém espera por trava.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Com 4 threads, duas podem disputar a **mesma raiz**"
+    subtitulo: "um cenário possível"
+    video: ../slides/saida/DP/05_disputa_cas_2.mp4
+    notas: >
+      (continuação, trecho 2 de 7) Clique para o próximo balão.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Com 4 threads, duas podem disputar a **mesma raiz**"
+    subtitulo: "um cenário possível"
+    video: ../slides/saida/DP/05_disputa_cas_3.mp4
+    notas: >
+      (continuação, trecho 3 de 7) Clique para o próximo balão.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Com 4 threads, duas podem disputar a **mesma raiz**"
+    subtitulo: "um cenário possível"
+    video: ../slides/saida/DP/05_disputa_cas_4.mp4
+    notas: >
+      (continuação, trecho 4 de 7) Clique para o próximo balão.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Com 4 threads, duas podem disputar a **mesma raiz**"
+    subtitulo: "um cenário possível"
+    video: ../slides/saida/DP/05_disputa_cas_5.mp4
+    notas: >
+      (continuação, trecho 5 de 7) Clique para o próximo balão.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Com 4 threads, duas podem disputar a **mesma raiz**"
+    subtitulo: "um cenário possível"
+    video: ../slides/saida/DP/05_disputa_cas_6.mp4
+    notas: >
+      (continuação, trecho 6 de 7) Clique para o próximo balão.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Com 4 threads, duas podem disputar a **mesma raiz**"
+    subtitulo: "um cenário possível"
+    video: ../slides/saida/DP/05_disputa_cas_7.mp4
+    notas: >
+      (continuação, trecho 7 de 7) Clique para o próximo balão.
+
+  - tipo: codigo
+    secao: DBSCAN
+    titulo: "A fusão entre faixas **não usa trava**"
+    codigo: |
+      // DBSCANClusteringS.java
+      static void unionConcurrent(AtomicIntegerArray parent,
+                                  int a, int b) {
+          while (true) {
+              int ra = findConcurrent(parent, a);
+              int rb = findConcurrent(parent, b);
+              if (ra == rb) return;
+              int lower  = Math.min(ra, rb);
+              int higher = Math.max(ra, rb);
+              if (parent.compareAndSet(lower, lower, higher))
+                  return;
+              // outra thread mudou a raiz: refaz a busca
+          }
+      }
+    explicacao:
+      - "**CAS** só grava se o pai ainda for o esperado"
+      - "Se falhar, a tarefa busca as raízes de novo"
+      - "Raiz menor sempre aponta para a maior: **sem ciclos**"
+      - "Na versão dbscan, cada união é **synchronized** sobre todo o union-find"
+    notas: >
+      Os pais compartilhados são a categoria leitura e escrita do Data Sharing de Mattson, a mais
+      difícil. Em vez de uma seção crítica, que deixa uma thread de cada vez, cada thread tenta a
+      troca e repete se perdeu a corrida. Nenhuma thread fica parada esperando trava.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Fase 4a: uma thread **numera os grupos**, na ordem dos índices"
+    video: ../slides/saida/DP/06_fase4a_numerar_1.mp4
+    notas: >
+      A numeração é sequencial para que os identificadores sejam estáveis.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Fase 4a: uma thread **numera os grupos**, na ordem dos índices"
+    video: ../slides/saida/DP/06_fase4a_numerar_2.mp4
+    notas: >
+      (continuação, trecho 2 de 2) Clique para o próximo balão.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Fase 4b: bordas e ruído, **em paralelo** por faixa"
+    video: ../slides/saida/DP/07_fase4b_bordas_1.mp4
+    notas: >
+      Cada ponto que não é núcleo recebe o grupo do primeiro núcleo vizinho, ou vira ruído. Resultado igual ao do clássico: 3 grupos e 16 pontos de ruído.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Fase 4b: bordas e ruído, **em paralelo** por faixa"
+    video: ../slides/saida/DP/07_fase4b_bordas_2.mp4
+    notas: >
+      (continuação, trecho 2 de 2) Clique para o próximo balão.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Com 4 threads, o ganho é de 2,9×: a carga fica **desigual**"
+    subtitulo: "passos simulados, não tempo real"
+    video: ../slides/saida/DP/08_comparacao_threads_1.mp4
+    notas: >
+      22.778 passos com 1 thread, 13.633 com 2 (1,67×) e 7.970 com 4 (2,86×). O balão mostra T2 esperando na barreira. O próximo slide explica por quê.
+
+  - tipo: video
+    secao: DBSCAN
+    titulo: "Com 4 threads, o ganho é de 2,9×: a carga fica **desigual**"
+    subtitulo: "passos simulados, não tempo real"
+    video: ../slides/saida/DP/08_comparacao_threads_2.mp4
+    notas: >
+      (continuação, trecho 2 de 2) Clique para o próximo balão.
+
+  - tipo: diagrama
+    secao: DBSCAN
+    titulo: "Nas uniões, a **1ª faixa** faz 7 de cada 16 comparações"
+    subtitulo: "Cada núcleo só é comparado com os de índice maior (P = 4)"
+    formas:
+      # cabeçalhos das colunas: faixa do segundo ponto
+      - {forma: texto, x: 1.3, y: 0.0, w: 3.2, h: 0.35, texto: "faixa do segundo ponto", tamanho: 13, texto_cor: suave}
+      - {forma: texto, x: 1.3, y: 0.35, w: 0.8, h: 0.3, texto: "1", tamanho: 13, texto_cor: suave}
+      - {forma: texto, x: 2.1, y: 0.35, w: 0.8, h: 0.3, texto: "2", tamanho: 13, texto_cor: suave}
+      - {forma: texto, x: 2.9, y: 0.35, w: 0.8, h: 0.3, texto: "3", tamanho: 13, texto_cor: suave}
+      - {forma: texto, x: 3.7, y: 0.35, w: 0.8, h: 0.3, texto: "4", tamanho: 13, texto_cor: suave}
+      # linhas: thread dona do primeiro ponto
+      - {forma: texto, x: 0.2, y: 0.7, w: 1.0, h: 0.8, texto: "T1", negrito: true, alinhar: direita, texto_cor: "00753B", tamanho: 15}
+      - {forma: texto, x: 0.2, y: 1.5, w: 1.0, h: 0.8, texto: "T2", negrito: true, alinhar: direita, texto_cor: "9358C4", tamanho: 15}
+      - {forma: texto, x: 0.2, y: 2.3, w: 1.0, h: 0.8, texto: "T3", negrito: true, alinhar: direita, texto_cor: "AC591B", tamanho: 15}
+      - {forma: texto, x: 0.2, y: 3.1, w: 1.0, h: 0.8, texto: "T4", negrito: true, alinhar: direita, texto_cor: "2F7FD0", tamanho: 15}
+      # T1
+      - {forma: ret, x: 1.3, y: 0.7, w: 0.8, h: 0.8, cor: "8FC4A6", borda: branco, texto: "½", texto_cor: branco, negrito: true, tamanho: 16}
+      - {forma: ret, x: 2.1, y: 0.7, w: 0.8, h: 0.8, cor: "00753B", borda: branco}
+      - {forma: ret, x: 2.9, y: 0.7, w: 0.8, h: 0.8, cor: "00753B", borda: branco}
+      - {forma: ret, x: 3.7, y: 0.7, w: 0.8, h: 0.8, cor: "00753B", borda: branco}
+      # T2
+      - {forma: ret, x: 1.3, y: 1.5, w: 0.8, h: 0.8, cor: superficie, borda: branco}
+      - {forma: ret, x: 2.1, y: 1.5, w: 0.8, h: 0.8, cor: "C9ACE2", borda: branco, texto: "½", texto_cor: branco, negrito: true, tamanho: 16}
+      - {forma: ret, x: 2.9, y: 1.5, w: 0.8, h: 0.8, cor: "9358C4", borda: branco}
+      - {forma: ret, x: 3.7, y: 1.5, w: 0.8, h: 0.8, cor: "9358C4", borda: branco}
+      # T3
+      - {forma: ret, x: 1.3, y: 2.3, w: 0.8, h: 0.8, cor: superficie, borda: branco}
+      - {forma: ret, x: 2.1, y: 2.3, w: 0.8, h: 0.8, cor: superficie, borda: branco}
+      - {forma: ret, x: 2.9, y: 2.3, w: 0.8, h: 0.8, cor: "D9AC8D", borda: branco, texto: "½", texto_cor: branco, negrito: true, tamanho: 16}
+      - {forma: ret, x: 3.7, y: 2.3, w: 0.8, h: 0.8, cor: "AC591B", borda: branco}
+      # T4
+      - {forma: ret, x: 1.3, y: 3.1, w: 0.8, h: 0.8, cor: superficie, borda: branco}
+      - {forma: ret, x: 2.1, y: 3.1, w: 0.8, h: 0.8, cor: superficie, borda: branco}
+      - {forma: ret, x: 2.9, y: 3.1, w: 0.8, h: 0.8, cor: superficie, borda: branco}
+      - {forma: ret, x: 3.7, y: 3.1, w: 0.8, h: 0.8, cor: "97BFE8", borda: branco, texto: "½", texto_cor: branco, negrito: true, tamanho: 16}
+      # barras: fração das comparações de cada thread (escala: 16/16 = 9,6 pol.)
+      - {forma: texto, x: 5.2, y: 0.0, w: 6.5, h: 0.35, texto: "fração das comparações da fase de uniões", alinhar: esquerda, tamanho: 13, texto_cor: suave}
+      - {forma: ret, x: 5.2, y: 0.85, w: 4.2, h: 0.5, cor: "00753B", texto: "7/16", texto_cor: branco, negrito: true, alinhar: direita, margem: 0.12, tamanho: 15}
+      - {forma: ret, x: 5.2, y: 1.65, w: 3.0, h: 0.5, cor: "9358C4", texto: "5/16", texto_cor: branco, negrito: true, alinhar: direita, margem: 0.12, tamanho: 15}
+      - {forma: ret, x: 5.2, y: 2.45, w: 1.8, h: 0.5, cor: "AC591B", texto: "3/16", texto_cor: branco, negrito: true, alinhar: direita, margem: 0.12, tamanho: 15}
+      - {forma: ret, x: 5.2, y: 3.25, w: 0.6, h: 0.5, cor: "2F7FD0"}
+      - {forma: texto, x: 5.9, y: 3.25, w: 1.0, h: 0.5, texto: "1/16", negrito: true, alinhar: esquerda, texto_cor: "2F7FD0", tamanho: 15}
+      - {forma: texto, x: 9.6, y: 1.3, w: 2.5, h: 1.9, texto: ["T4 termina cedo", "e espera **ociosa**", "na barreira"], alinhar: esquerda, tamanho: 16}
+    notas: >
+      Esta é a limitação de balanceamento que encontramos lendo o próprio código. Na fase de
+      uniões, cada ponto só é comparado com os de índice maior, para não comparar o mesmo par duas
+      vezes. Com faixas de tamanho igual, a thread 1 compara a sua faixa com ela mesma, metade dos
+      pares, e com as três seguintes; a thread 4 só com metade da própria faixa. Resultado: 7/16
+      contra 1/16. O balanceamento estático em blocos supõe custo uniforme por tarefa, e aqui essa
+      condição não vale. Trabalho futuro: blocos cíclicos ou mais tarefas que threads, aula 7.
+
+  # ------------------------------------------------------------------ Resultados
+  - tipo: secao
+    numero: "03"
+    titulo: "Resultados"
+    subtitulo: "Mediana de 5 execuções por configuração"
+    notas: "Passagem para os resultados."
+
+  - tipo: grafico
+    secao: Resultados
+    titulo: "O DBSCAN cresce com o **quadrado** do número de pontos"
+    subtitulo: "Tempo conforme o tamanho, dataset1; versões paralelas-S com 4 threads"
+    grafico:
+      tipo: linhas
+      categorias: ["10k", "30k", "50k", "70k", "90k", "110k", "130k", "150k"]
+      series:
+        dbscan-classico: [0.86, 5.30, 14.55, 28.49, 47.23, 72.51, 105.51, 130.55]
+        dbscan-paralelo-s: [0.24, 1.12, 2.80, 5.38, 8.28, 12.17, 16.58, 22.18]
+        kmeans-classico: [0.034, 0.099, 0.165, 0.196, 0.595, 0.536, 0.869, 0.927]
+        kmeans-paralelo-s: [0.052, 0.071, 0.091, 0.105, 0.165, 0.156, 0.206, 0.223]
+      series_estilo:
+        dbscan-classico: {cor: "AC591B", tracejado: true}
+        dbscan-paralelo-s: {cor: "AC591B"}
+        kmeans-classico: {cor: "00753B", tracejado: true}
+        kmeans-paralelo-s: {cor: "00753B"}
+      formato: "General"
+      eixo_log: 10
+      eixo_min: 0.01
+      eixo_max: 1000
+      titulo_eixo: "tempo (s), escala log"
+      titulo_categorias: "pontos"
+    insight:
+      valor: "141×"
+      texto: "o **dbscan-classico** leva 141 vezes o tempo do kmeans-classico com 150 mil pontos"
+    fonte: "results/experimento_01-v2/scalability_agregado.csv"
+    notas: >
+      15 vezes mais pontos, 152 vezes mais tempo no DBSCAN clássico; o ajuste T ∝ n^a dá a = 2,0.
+      O paralelismo baixa a curva, mas não muda a ordem: o paralelo-S também fica perto do
+      quadrático (a = 1,9). Os dois k-means ficam abaixo de 1 segundo. No dataset2 a razão chega a
+      647 vezes. Com 10 mil pontos o k-means paralelo perde do clássico: 52 contra 34 ms, porque o
+      trabalho por tarefa é pequeno perto do custo de criar tarefas e esperar na barreira.
+
+  - tipo: grafico
+    secao: Resultados
+    titulo: "Com 16 threads, o DBSCAN-S chega a **15×**; o k-means para em 5×"
+    subtitulo: "Speedup sobre a versão clássica, dataset1, 150 mil pontos"
+    grafico:
+      tipo: linhas
+      categorias: ["1", "2", "4", "8", "16"]
+      series:
+        Ideal: [1, 2, 4, 8, 16]
+        dbscan-paralelo-s: [1.05, 3.35, 6.04, 11.28, 15.28]
+        dbscan: [0.39, 2.01, 3.22, 5.42, 7.31]
+        kmeans-paralelo-s: [0.84, 2.95, 4.27, 5.02, 5.33]
+      series_estilo:
+        Ideal: {cor: "9AA39E", tracejado: true, marcador: false, espessura: 2}
+        dbscan-paralelo-s: {cor: "AC591B"}
+        dbscan: {cor: "E8B07D"}
+        kmeans-paralelo-s: {cor: "00753B"}
+      formato: "0"
+      titulo_categorias: "threads"
+      titulo_eixo: "speedup"
+    insight:
+      valor: "2,1×"
+      texto: "o speedup da versão **sem trava** sobre a versão com synchronized"
+    fonte: "results/experimento_01-v2/speedup_agregado.csv"
+    notas: >
+      Escalabilidade forte: n fixo, threads variando. O k-means tem pouco cálculo por ponto e uma
+      barreira por iteração; pela lei de Amdahl, o trecho sequencial limita o ganho, e a eficiência
+      cai para 0,33 com 16 threads. Acima de 8, que é o número de núcleos físicos, o ganho extra é
+      pequeno. O DBSCAN tem muito trabalho por ponto e aproveita melhor. A comparação com trava
+      reúne também outras diferenças entre as versões; não separamos o peso de cada uma.
+
+  - tipo: diagrama
+    secao: Resultados
+    titulo: "O bug do k-means: **falso compartilhamento** de linha de cache"
+    subtitulo: "k = 8, d = 2: o vetor de somas de um grupo ocupa 16 bytes"
+    formas:
+      # painel esquerdo: antes
+      - {forma: texto, x: 0, y: 0, w: 5.8, h: 0.4, texto: "1ª versão: acumuladores alocados pela thread principal", negrito: true, alinhar: esquerda, tamanho: 15}
+      - {forma: ret_arred, x: 0.1, y: 0.6, w: 1.25, h: 0.55, cor: "00753B", texto: "núcleo 1", texto_cor: branco, tamanho: 13}
+      - {forma: ret_arred, x: 1.5, y: 0.6, w: 1.25, h: 0.55, cor: "9358C4", texto: "núcleo 2", texto_cor: branco, tamanho: 13}
+      - {forma: ret_arred, x: 2.9, y: 0.6, w: 1.25, h: 0.55, cor: "AC591B", texto: "núcleo 3", texto_cor: branco, tamanho: 13}
+      - {forma: ret_arred, x: 4.3, y: 0.6, w: 1.25, h: 0.55, cor: "2F7FD0", texto: "núcleo 4", texto_cor: branco, tamanho: 13}
+      - {forma: seta, x: 0.725, y: 1.2, x2: 0.725, y2: 1.85, cor: "00753B"}
+      - {forma: seta, x: 2.125, y: 1.2, x2: 2.125, y2: 1.85, cor: "9358C4"}
+      - {forma: seta, x: 3.525, y: 1.2, x2: 3.525, y2: 1.85, cor: "AC591B"}
+      - {forma: seta, x: 4.925, y: 1.2, x2: 4.925, y2: 1.85, cor: "2F7FD0"}
+      - {forma: ret, x: 0.025, y: 1.9, w: 1.4, h: 0.6, cor: "00753B", borda: branco, texto: "16 B", texto_cor: branco, tamanho: 13}
+      - {forma: ret, x: 1.425, y: 1.9, w: 1.4, h: 0.6, cor: "9358C4", borda: branco, texto: "16 B", texto_cor: branco, tamanho: 13}
+      - {forma: ret, x: 2.825, y: 1.9, w: 1.4, h: 0.6, cor: "AC591B", borda: branco, texto: "16 B", texto_cor: branco, tamanho: 13}
+      - {forma: ret, x: 4.225, y: 1.9, w: 1.4, h: 0.6, cor: "2F7FD0", borda: branco, texto: "16 B", texto_cor: branco, tamanho: 13}
+      - {forma: ret, x: 0.0, y: 1.85, w: 5.65, h: 0.7, cor: nenhuma, borda: texto, espessura: 2.5}
+      - {forma: texto, x: 0, y: 2.6, w: 5.65, h: 0.35, texto: "uma linha de cache de 64 bytes", tamanho: 13, texto_cor: suave}
+      - {forma: texto, x: 0, y: 2.95, w: 5.65, h: 0.65, texto: "cada escrita **invalida a linha** nos outros três núcleos", tamanho: 15, texto_cor: alerta, texto_marcado: alerta}
+      # divisória
+      - {forma: linha, x: 6.05, y: 0.1, x2: 6.05, y2: 3.6, cor: linha, espessura: 1.5}
+      # painel direito: depois
+      - {forma: texto, x: 6.4, y: 0, w: 5.7, h: 0.4, texto: "Correção: alocados dentro de cada tarefa", negrito: true, alinhar: esquerda, tamanho: 15}
+      - {forma: ret_arred, x: 6.5, y: 0.6, w: 1.25, h: 0.55, cor: "00753B", texto: "núcleo 1", texto_cor: branco, tamanho: 13}
+      - {forma: ret_arred, x: 7.9, y: 0.6, w: 1.25, h: 0.55, cor: "9358C4", texto: "núcleo 2", texto_cor: branco, tamanho: 13}
+      - {forma: ret_arred, x: 9.3, y: 0.6, w: 1.25, h: 0.55, cor: "AC591B", texto: "núcleo 3", texto_cor: branco, tamanho: 13}
+      - {forma: ret_arred, x: 10.7, y: 0.6, w: 1.25, h: 0.55, cor: "2F7FD0", texto: "núcleo 4", texto_cor: branco, tamanho: 13}
+      - {forma: seta, x: 7.125, y: 1.2, x2: 7.125, y2: 1.85, cor: "00753B"}
+      - {forma: seta, x: 8.525, y: 1.2, x2: 8.525, y2: 1.85, cor: "9358C4"}
+      - {forma: seta, x: 9.925, y: 1.2, x2: 9.925, y2: 1.85, cor: "AC591B"}
+      - {forma: seta, x: 11.325, y: 1.2, x2: 11.325, y2: 1.85, cor: "2F7FD0"}
+      - {forma: ret, x: 6.5, y: 1.85, w: 1.25, h: 0.7, cor: "00753B", borda: texto, espessura: 2.5, texto: "linha só de T1", texto_cor: branco, tamanho: 12}
+      - {forma: ret, x: 7.9, y: 1.85, w: 1.25, h: 0.7, cor: "9358C4", borda: texto, espessura: 2.5, texto: "linha só de T2", texto_cor: branco, tamanho: 12}
+      - {forma: ret, x: 9.3, y: 1.85, w: 1.25, h: 0.7, cor: "AC591B", borda: texto, espessura: 2.5, texto: "linha só de T3", texto_cor: branco, tamanho: 12}
+      - {forma: ret, x: 10.7, y: 1.85, w: 1.25, h: 0.7, cor: "2F7FD0", borda: texto, espessura: 2.5, texto: "linha só de T4", texto_cor: branco, tamanho: 12}
+      - {forma: texto, x: 6.4, y: 2.6, w: 5.7, h: 0.35, texto: "cada thread aloca na sua própria região de memória", tamanho: 13, texto_cor: suave}
+      - {forma: texto, x: 6.4, y: 2.95, w: 5.7, h: 0.65, texto: "cada núcleo escreve **sem invalidar** os outros", tamanho: 15, texto_marcado: destaque}
+    nota: "Não há dado compartilhado de verdade: cada thread só escreve no **seu** acumulador. O que se divide é a linha."
+    nota_y: 3.85
+    notas: >
+      Este foi um bug real, apontado pelo Herik. Na primeira versão, a thread principal alocava
+      todos os acumuladores de uma vez, antes de submeter as tarefas. Vetores pequenos alocados em
+      sequência ficam vizinhos na memória: com 16 bytes por grupo, vários cabem numa linha de 64
+      bytes. Cada thread escreve só no próprio vetor, mas o protocolo de coerência trabalha com a
+      linha inteira, então cada escrita invalida a cópia da linha nos outros núcleos. É o falso
+      compartilhamento de Pacheco, seção 4.10, ligado à hierarquia de memória das aulas. A
+      correção foi mover a alocação para dentro de cada tarefa. O desenho é esquemático: a JVM
+      decide o endereço exato.
+
+  - tipo: grafico
+    secao: Resultados
+    titulo: "Corrigir o **falso compartilhamento** cortou 37% do tempo"
+    subtitulo: "kmeans com 4 threads, dataset1: tempo (ms) antes e depois da correção"
+    grafico:
+      tipo: colunas
+      categorias: ["10k", "30k", "50k", "70k", "90k", "110k", "130k", "150k"]
+      series:
+        Acumuladores na thread principal: [56, 75, 106, 121, 239, 227, 312, 346]
+        Acumuladores em cada tarefa: [58, 64, 90, 104, 167, 153, 206, 218]
+      formato: "0"
+    insight:
+      valor: "2,8 → 4,6"
+      texto: "speedup do **kmeans** com 150 mil pontos e 4 threads"
+    fonte: "results/experimento_01 e experimento_01-v2; controle: kmeans-classico variou ≤ 10%"
+    notas: >
+      Na primeira versão a thread principal alocava todos os acumuladores em sequência. Com k = 8 e
+      d = 2, o vetor de somas de um grupo tem 16 bytes: vários cabem numa linha de cache de 64
+      bytes, e cada escrita invalidava a linha nos outros núcleos. Alocando dentro de cada tarefa, o
+      tempo caiu 37%. O kmeans-classico, sem acumuladores por faixa, serviu de controle entre os
+      dias de medição. Com 50 dimensões o ganho médio de speedup foi de só 0,24, contra 1,34 com 2:
+      vetores grandes dividem uma fração pequena de linhas. Isso reforça a causa.
+
+  - tipo: kpis
+    estilo: arrojado
+    secao: Resultados
+    titulo: "Como **38×** com 16 threads? A maior parte é código, não paralelismo"
+    subtitulo: "dbscan-paralelo-s contra dbscan-classico, 50 dimensões, 25 mil pontos"
+    itens:
+      - {valor: "6,3×", rotulo: "com 1 thread", detalhe: "distância interrompida em ε², parada em minPts"}
+      - {valor: "6,0×", rotulo: "de 1 para 16 threads", detalhe: "o ganho que vem das threads"}
+      - {valor: "38×", rotulo: "total medido", detalhe: "com 2 dimensões: 10×", alerta: true}
+    nota: "Desconfiamos do próprio número: speedup acima de P quase sempre esconde trabalho diferente."
+    notas: >
+      Com 16 threads o máximo por divisão de trabalho é 16. Medindo com 1 thread, a versão
+      paralela-S já é 6,3 vezes mais rápida que a clássica, porque abandona o cálculo da distância
+      quando a soma parcial passa de ε², o que poupa mais com mais dimensões. Não contamos essas
+      operações, então isso é a nossa suspeita, não um fato medido. No k-means, mais dimensões
+      levaram o speedup com 16 threads de 4,6 para 6,1: mais cálculo por ponto, coordenação pesa
+      menos.
+
+  - tipo: tabela
+    secao: Resultados
+    titulo: "Mais rápido não é melhor: o DBSCAN acertou os **grupos alongados**"
+    subtitulo: "ARI contra os grupos de origem, 150 mil pontos"
+    cabecalho: ["Conjunto", "k-means", "DBSCAN"]
+    larguras: [3, 2, 2]
+    linhas:
+      - ["dataset1 (circulares)", "0,69", "0,67"]
+      - ["dataset2 (alongados)", "0,62", "**0,78**"]
+    destacar_linha: 2
+    nota: "Com dimensões de ruído, os dois caem: 3 a mais derrubam o k-means de 0,68 para 0,08."
+    notas: >
+      ARI vale 1 para agrupamento idêntico e perto de 0 ao acaso. As três versões de cada
+      algoritmo coincidem até a quarta casa. O DBSCAN dispensa k e separa ruído, mas custa ordens
+      de grandeza mais. Com todas as dimensões informativas, a qualidade se mantém até 1000
+      dimensões; dimensões de ruído é que derrubam os dois, o DBSCAN resiste até três.
+
+  - tipo: tabela
+    secao: Resultados
+    titulo: "Os conceitos da disciplina **no nosso código**"
+    cabecalho: ["Conceito", "Onde aparece"]
+    larguras: [3, 6]
+    linhas:
+      - ["Decomposição de dados", "P faixas contíguas de pontos, uma tarefa por faixa"]
+      - ["Mestre-escravo e barreira", "pool fixo; Future.get entre fases e iterações"]
+      - ["Acumulação replicada", "somas e contagens próprias de cada tarefa no k-means"]
+      - ["Grafo de dependência", "as 4 fases em cadeia do dbscan-paralelo-s"]
+      - ["Leitura e escrita / CAS", "pais do union-find na fusão entre faixas"]
+      - ["Cache e localidade", "faixas contíguas; falso compartilhamento corrigido"]
+      - ["Amdahl e escalabilidade forte", "speedup e eficiência com 1 a 16 threads"]
+    notas: >
+      Slide-resumo: cada linha corresponde a um tópico das aulas 6 e 7 e dos capítulos de Mattson,
+      Pacheco e Grama citados no relatório.
+
+  - tipo: cards
+    secao: Resultados
+    titulo: "O que faríamos a seguir"
+    itens:
+      - {titulo: "Índice espacial", texto: "grade de lado ε ou árvore k-d no DBSCAN, sem comparar todos os pares"}
+      - {titulo: "Balanceamento", texto: "blocos cíclicos ou mais tarefas que threads: a 1ª faixa faz 7/16 das uniões"}
+      - {titulo: "Medições", texto: "aquecer a JVM, contar iterações e operações de distância, medir memória"}
+    notas: >
+      Limitações que assumimos: busca por força bruta, faixas de índices e não regiões do espaço,
+      carga desigual na fase de uniões, e dois resultados em aberto: speedups acima de P e a queda
+      de mais da metade no tempo de 1 para 2 threads.
+
+  - tipo: referencias
+    secao: Resultados
+    itens:
+      - "DHILLON, I. S.; MODHA, D. S. A data-clustering algorithm on distributed memory multiprocessors. In: **Large-Scale Parallel Data Mining**. Berlin: Springer, 2000. p. 245–260."
+      - "ESTER, M. et al. A density-based algorithm for discovering clusters in large spatial databases with noise. In: **Proc. KDD-96**. AAAI Press, 1996. p. 226–231."
+      - "GRAMA, A. et al. **Introduction to Parallel Computing**. 2. ed. Harlow: Addison-Wesley, 2003."
+      - "MATTSON, T. G.; SANDERS, B. A.; MASSINGILL, B. L. **Patterns for Parallel Programming**. Boston: Addison-Wesley, 2004."
+      - "PACHECO, P. S. **An Introduction to Parallel Programming**. Burlington: Morgan Kaufmann, 2011."
+      - "PATWARY, M. M. A. et al. A new scalable parallel DBSCAN algorithm using the disjoint-set data structure. In: **Proc. SC '12**. IEEE, 2012. p. 1–11."
+      - "SHIMOMURA, L. C. **Aulas 6, 7 e 8**. Notas de aula, Computação Escalável. Londrina: UEL, 2026."
+    notas: "As referências completas estão no relatório."
+
+  - tipo: encerramento
+    mensagem: "Paralelizar reduz o tempo; só um algoritmo melhor muda a **ordem de crescimento**."
+    contato:
+      - "Adriano Brandão · Herik Ricardo · Julia Massaki · Sofia Casal"
+      - "github.com/cowpox/kmeans-dbscan"
+    notas: >
+      Fechar com a ideia central: o DBSCAN paralelo com 16 threads ainda é mais lento que o
+      k-means sequencial; para mudar isso, é preciso um índice espacial, não mais threads.

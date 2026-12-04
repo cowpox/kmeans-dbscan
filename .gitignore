@@ -48,3 +48,7 @@ relatorio/*.blg
 # SO
 .DS_Store
 Thumbs.db
+
+# apresentação: prévias regeneráveis e arquivos de bloqueio do PowerPoint
+apresentacoes/*_preview/
+~$*
